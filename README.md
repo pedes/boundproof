@@ -38,9 +38,18 @@ Install it at user level, not inside the repository you audit. A target reposito
 
 ## Development
 
+Everything uses the Python 3.9+ standard library; there is nothing to install.
+
 ```bash
-python3 tools/validate_skill.py   # checks the skill against the agentskills.io spec
+python3 tools/validate_skill.py              # check the skill against the agentskills.io spec
+python3 -m unittest discover -s tests -v     # run the test suite
+
+# Validate a findings document and verify its quoted evidence against a repository
+python3 skills/code-security-audit/scripts/validate_findings.py findings.json
+python3 skills/code-security-audit/scripts/check_evidence.py findings.json --target /path/to/repo
 ```
+
+`tests/fixtures/target/` contains deliberately vulnerable sample code used by the tests. It is never executed.
 
 ## Credits
 

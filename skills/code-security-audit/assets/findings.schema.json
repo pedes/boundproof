@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/pedes/boundproof/blob/main/skills/code-security-audit/assets/findings.schema.json",
+  "title": "boundproof findings document",
+  "description": "Structured output of a code-security-audit run. Validate with scripts/validate_findings.py; verify quoted evidence with scripts/check_evidence.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run", "findings"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "run": { "$ref": "#/$defs/run" },
+    "findings": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": { "$ref": "#/$defs/finding" }
+    }
+  },
+  "$defs": {
+    "line_text": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 8000 },
+    "quote": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "line": { "type": "integer", "minimum": 1 },
+    "agent_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+    "fingerprint": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{2,199}$" },
+
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "target", "mode", "agent_capability"],
+      "properties": {
+        "run_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "source_ref", "dirty"],
+          "properties": {
+            "name": { "$ref": "#/$defs/line_text" },
+            "source_ref": {
+              "type": ["string", "null"],
+              "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
+              "description": "Full commit hash of the audited source, or null when the target is not a git checkout."
+            },
+            "dirty": {
+              "type": ["boolean", "null"],
+              "description": "Whether the worktree had uncommitted changes; null when source_ref is null."
+            }
+          }
+        },
+        "mode": { "enum": ["quick", "diff", "threat-model", "full-audit", "fix-verify"] },
+        "profile": { "enum": ["quick", "standard", "deep"] },
+        "agent_capability": {
+          "enum": ["parallel_subagents", "sequential_subagents", "single_agent"],
+          "description": "What the host agent could do. single_agent runs cannot claim independent verification."
+        },
+        "generated_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+        }
+      }
+    },
+
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cwe"],
+      "properties": {
+        "cwe": {
+          "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^CWE-[1-9][0-9]{0,5}$" }
+        },
+        "owasp": {
+          "type": "array", "maxItems": 6, "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(A(0[1-9]|10):20[0-9]{2}|API([1-9]|10):20[0-9]{2}|LLM(0[1-9]|10):20[0-9]{2}|ASI(0[1-9]|10)|AST(0[1-9]|10))$"
+          }
+        },
+        "capec": {
+          "type": "array", "maxItems": 5, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^CAPEC-[1-9][0-9]{0,4}$" }
+        },
+        "asvs": {
+          "type": "array", "maxItems": 10, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^V[0-9]{1,2}(\\.[0-9]{1,2}){1,2}$" }
+        },
+        "attack_class": { "$ref": "#/$defs/line_text" }
+      }
+    },
+
+    "boundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor", "entry", "control", "crossed", "affected", "result"],
+      "properties": {
+        "actor": { "$ref": "#/$defs/text", "description": "Lower-trust principal and its starting capability." },
+        "entry": { "$ref": "#/$defs/text", "description": "Accepted input, action, or state transition." },
+        "control": { "$ref": "#/$defs/text", "description": "The control that should reject, bind, isolate, or limit it." },
+        "crossed": { "$ref": "#/$defs/text", "description": "The trust boundary that is crossed." },
+        "affected": { "$ref": "#/$defs/text", "description": "Affected principal or resource." },
+        "result": { "$ref": "#/$defs/text", "description": "Concrete result: observed for confirmed records, claimed otherwise." }
+      }
+    },
+
+    "trace_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "file", "line", "quote", "note"],
+      "properties": {
+        "kind": { "enum": ["entrypoint", "propagation", "control", "sink"] },
+        "file": { "$ref": "#/$defs/path" },
+        "line": { "$ref": "#/$defs/line" },
+        "end_line": { "$ref": "#/$defs/line" },
+        "quote": { "$ref": "#/$defs/quote" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "trace": {
+      "type": "array", "minItems": 1, "maxItems": 50,
+      "items": { "$ref": "#/$defs/trace_step" }
+    },
+    "evidence_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "quote", "note"],
+      "properties": {
+        "file": { "$ref": "#/$defs/path" },
+        "line": { "$ref": "#/$defs/line" },
+        "end_line": { "$ref": "#/$defs/line" },
+        "quote": { "$ref": "#/$defs/quote" },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "evidence": {
+      "type": "array", "maxItems": 50,
+      "items": { "$ref": "#/$defs/evidence_item" }
+    },
+
+    "rated_reason": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "reason"],
+      "properties": {
+        "level": { "enum": ["low", "medium", "high", "critical"] },
+        "reason": { "$ref": "#/$defs/text" }
+      }
+    },
+    "severity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["likelihood", "impact", "overall"],
+      "properties": {
+        "likelihood": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "reason"],
+          "properties": {
+            "level": { "enum": ["low", "medium", "high"] },
+            "reason": { "$ref": "#/$defs/text" }
+          }
+        },
+        "impact": { "$ref": "#/$defs/rated_reason" },
+        "overall": { "enum": ["critical", "high", "medium", "low", "informational"] },
+        "cvss_v4": {
+          "type": "string",
+          "pattern": "^CVSS:4\\.0/AV:[NALP]/AC:[LH]/AT:[NP]/PR:[NLH]/UI:[NPA]/VC:[HLN]/VI:[HLN]/VA:[HLN]/SC:[HLN]/SI:[HLN]/SA:[HLN](/[A-Za-z]{1,3}:[A-Za-z]{1,2})*$"
+        }
+      }
+    },
+    "confidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "reason"],
+      "properties": {
+        "level": { "enum": ["low", "medium", "high"] },
+        "reason": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "reproduction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["interface", "environment", "steps", "input", "observed_result"],
+      "properties": {
+        "interface": { "enum": ["http", "cli", "library", "file", "message", "browser", "policy", "harness", "other"] },
+        "environment": { "$ref": "#/$defs/text", "description": "Sandbox controls used: network, environment, writable paths, limits." },
+        "steps": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/$defs/text" } },
+        "input": { "$ref": "#/$defs/text" },
+        "observed_result": { "$ref": "#/$defs/text" },
+        "artifacts": { "type": "array", "maxItems": 20, "uniqueItems": true, "items": { "$ref": "#/$defs/path" } }
+      }
+    },
+    "source_proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["argument", "why_not_reproduced"],
+      "properties": {
+        "argument": { "$ref": "#/$defs/text", "description": "Why the quoted source alone establishes the boundary failure." },
+        "why_not_reproduced": { "$ref": "#/$defs/text" }
+      }
+    },
+    "remediation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invariant", "fix", "regression_test"],
+      "properties": {
+        "invariant": { "$ref": "#/$defs/text" },
+        "fix": { "$ref": "#/$defs/text" },
+        "regression_test": { "$ref": "#/$defs/text" },
+        "files": { "type": "array", "maxItems": 30, "uniqueItems": true, "items": { "$ref": "#/$defs/path" } }
+      }
+    },
+    "blockers": {
+      "type": "array", "minItems": 1, "maxItems": 20,
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "validation_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "local": { "$ref": "#/$defs/text" },
+        "owner_check": { "$ref": "#/$defs/text" }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["independence", "verifiers"],
+      "properties": {
+        "independence": { "enum": ["independent", "self"] },
+        "verifiers": { "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/$defs/agent_id" } },
+        "notes": { "$ref": "#/$defs/text" }
+      }
+    },
+    "related": {
+      "type": "array", "maxItems": 20, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/fingerprint" }
+    },
+
+    "finding": {
+      "oneOf": [
+        { "$ref": "#/$defs/confirmed_reproduced" },
+        { "$ref": "#/$defs/confirmed_source" },
+        { "$ref": "#/$defs/needs_validation" },
+        { "$ref": "#/$defs/rejected" }
+      ]
+    },
+    "confirmed_reproduced": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "fingerprint", "title", "summary", "root_cause", "classification", "boundary", "trace", "severity", "confidence", "reproduction", "remediation", "verification"],
+      "properties": {
+        "verdict": { "const": "confirmed_reproduced" },
+        "fingerprint": { "$ref": "#/$defs/fingerprint" },
+        "title": { "$ref": "#/$defs/line_text" },
+        "summary": { "$ref": "#/$defs/text" },
+        "root_cause": { "$ref": "#/$defs/text" },
+        "classification": { "$ref": "#/$defs/classification" },
+        "boundary": { "$ref": "#/$defs/boundary" },
+        "trace": { "$ref": "#/$defs/trace" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "severity": { "$ref": "#/$defs/severity" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "reproduction": { "$ref": "#/$defs/reproduction" },
+        "remediation": { "$ref": "#/$defs/remediation" },
+        "verification": { "$ref": "#/$defs/verification" },
+        "related": { "$ref": "#/$defs/related" }
+      }
+    },
+    "confirmed_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "fingerprint", "title", "summary", "root_cause", "classification", "boundary", "trace", "severity", "confidence", "source_proof", "remediation", "verification"],
+      "properties": {
+        "verdict": { "const": "confirmed_source" },
+        "fingerprint": { "$ref": "#/$defs/fingerprint" },
+        "title": { "$ref": "#/$defs/line_text" },
+        "summary": { "$ref": "#/$defs/text" },
+        "root_cause": { "$ref": "#/$defs/text" },
+        "classification": { "$ref": "#/$defs/classification" },
+        "boundary": { "$ref": "#/$defs/boundary" },
+        "trace": { "$ref": "#/$defs/trace" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "severity": { "$ref": "#/$defs/severity" },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "source_proof": { "$ref": "#/$defs/source_proof" },
+        "remediation": { "$ref": "#/$defs/remediation" },
+        "verification": { "$ref": "#/$defs/verification" },
+        "related": { "$ref": "#/$defs/related" }
+      }
+    },
+    "needs_validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "fingerprint", "title", "summary", "root_cause", "classification", "boundary", "trace", "blockers", "validation_plan", "verification"],
+      "properties": {
+        "verdict": { "const": "needs_validation" },
+        "fingerprint": { "$ref": "#/$defs/fingerprint" },
+        "title": { "$ref": "#/$defs/line_text" },
+        "summary": { "$ref": "#/$defs/text" },
+        "root_cause": { "$ref": "#/$defs/text" },
+        "classification": { "$ref": "#/$defs/classification" },
+        "boundary": { "$ref": "#/$defs/boundary" },
+        "trace": { "$ref": "#/$defs/trace" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "blockers": { "$ref": "#/$defs/blockers" },
+        "validation_plan": { "$ref": "#/$defs/validation_plan" },
+        "verification": { "$ref": "#/$defs/verification" },
+        "related": { "$ref": "#/$defs/related" }
+      }
+    },
+    "rejected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "fingerprint", "title", "summary", "root_cause", "trace", "reason", "verification"],
+      "properties": {
+        "verdict": { "const": "rejected" },
+        "fingerprint": { "$ref": "#/$defs/fingerprint" },
+        "title": { "$ref": "#/$defs/line_text" },
+        "summary": { "$ref": "#/$defs/text" },
+        "root_cause": { "$ref": "#/$defs/text", "description": "The claimed root cause that validation disproved." },
+        "classification": { "$ref": "#/$defs/classification" },
+        "boundary": { "$ref": "#/$defs/boundary" },
+        "trace": { "$ref": "#/$defs/trace" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "reason": { "$ref": "#/$defs/text" },
+        "verification": { "$ref": "#/$defs/verification" },
+        "related": { "$ref": "#/$defs/related" }
+      }
+    }
+  }
+}

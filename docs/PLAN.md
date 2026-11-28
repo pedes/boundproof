@@ -49,9 +49,11 @@ skills/code-security-audit/
   assets/
     findings.schema.json  ledger.schema.json  framework-map.json  report-template.md
   scripts/                        Python 3.9+ stdlib; --help, JSON on stdout, distinct exit codes
+    findings_lib.py     shared loader, schema interpreter, semantic rules (done)
+    validate_findings.py  findings validation (done)
+    check_evidence.py   verifies quotes exist at file:line in the worktree or at a commit (done)
+    validate_ledger.py  coverage-ledger validation
     state.py            run state, resume, budget accounting
-    validate.py         findings and ledger validation
-    check_evidence.py   verifies quoted bytes exist at file:line for the source ref
     seed_scanners.py    runs pinned semgrep / gitleaks / osv-scanner as leads, if installed
     sandbox.py          docker / podman / bwrap / sandbox-exec wrapper that refuses to run if unsafe
     to_sarif.py  render_report.py
@@ -78,8 +80,8 @@ skills/code-security-audit/
 
 ## Milestones
 
-1. **Skeleton and CI**: layout, `tools/validate_skill.py` (done), description linting, script tests, AST10 self-scan, CI workflow with actions pinned to commit SHAs.
-2. **Contracts**: findings schema v2 (CWE, tags, quotes, verdict tiers, independence level), `validate.py`, `check_evidence.py`.
+1. **Skeleton and CI**: layout and `tools/validate_skill.py` (done); CI workflow with SHA-pinned actions (done); description linting and an AST10 self-scan (to do).
+2. **Contracts**: findings schema 1.0 with CWE, OWASP tags, quoted evidence, four verdicts, and verification independence; `validate_findings.py`; `check_evidence.py`; 58 unit tests (done). Coverage-ledger schema and validator (to do).
 3. **Scripts**: `state.py`, `seed_scanners.py`, `sandbox.py`, `to_sarif.py`, `render_report.py`.
 4. **Knowledge**: port the Cloudflare domains (MIT, with attribution), add the agent-config and pipeline domains, `frameworks.md`, `framework-map.json`.
 5. **Evals**: see [evals/README.md](../evals/README.md). Public scoreboard against cloudflare/security-audit-skill.

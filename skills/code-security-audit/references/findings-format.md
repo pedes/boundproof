@@ -1,0 +1,74 @@
+# Findings format
+
+Read this file before writing `findings.json`. The authoritative contract is `assets/findings.schema.json`. A complete example of all four verdicts is in `assets/findings.example.json`; copy its shape.
+
+## Document
+
+```json
+{ "schema_version": "1.0", "run": { ... }, "findings": [ ... ] }
+```
+
+`run` records:
+- `run_id`, `mode`, and optionally `profile` and `generated_at`.
+- `agent_capability`: `parallel_subagents`, `sequential_subagents`, or `single_agent`. Record what the host agent could actually do.
+- `target.name`.
+- `target.source_ref`: the full commit hash, or `null` if the target is not a git checkout.
+- `target.dirty`: whether the worktree had uncommitted changes, or `null` together with `source_ref`.
+
+Sort `findings` by `fingerprint`. Each fingerprint appears once.
+
+## Choosing a verdict
+
+| Verdict | Use when | Must include | Must not include |
+|---|---|---|---|
+| `confirmed_reproduced` | A sandboxed local check showed the boundary result | `severity`, `confidence`, `reproduction`, `remediation` | `source_proof`, `blockers`, `validation_plan`, `reason` |
+| `confirmed_source` | Quoted source alone proves it and no code was run | `severity`, `confidence`, `source_proof`, `remediation` | `reproduction`, `blockers`, `validation_plan`, `reason` |
+| `needs_validation` | One decisive fact is outside the source and the local sandbox | `blockers`, `validation_plan` (`local` and/or `owner_check`) | `severity`, `confidence`, `remediation`, `reason` |
+| `rejected` | Validation disproved the claim | `reason` | `severity`, `blockers`, `validation_plan`, `remediation` |
+
+`needs_validation` is not a low-confidence finding. Use it only when a specific blocker is named. Never give it a severity.
+
+## Fields every verdict shares
+
+- **`fingerprint`**: a stable identifier for the root cause, for example `app/db.py:find_notes:sql-string-format`. Use the same value across runs and verdicts for the same root cause. Never include a line number, an agent, a severity, or a verdict.
+- **`title`** (one line), **`summary`**, **`root_cause`**. For `needs_validation` and `rejected`, `root_cause` is the claimed root cause.
+- **`classification`**:
+  - `cwe` is required, for example `["CWE-89"]`.
+  - Optional: `owasp` (`A01:2025`, `API1:2023`, `LLM01:2025`, `ASI01`, `AST01`), `capec`, `asvs`, and `attack_class`.
+  - Only tag categories you are sure of.
+- **`boundary`**: `actor`, `entry`, `control`, `crossed`, `affected`, `result`. If you cannot fill these with specifics, it is not a finding. Optional for `rejected`.
+- **`trace`**: ordered steps from `entrypoint` to `sink`, with `propagation` or `control` steps in between. A one-step trace is an `entrypoint` or a `sink`.
+- **`evidence`**: optional supporting locations, with the same fields as a trace step except `kind`.
+- **`verification`**:
+  - `independence` is `independent` (a fresh agent that did not find it) or `self`.
+  - `verifiers` lists agent IDs such as `verifier-sqli-01`.
+  - A `single_agent` run must use `self`.
+  - When subagents exist, confirmed records must be `independent`.
+
+## Quotes are checked
+
+Every trace step and evidence item has `file`, `line`, optional `end_line`, `quote`, and `note`.
+
+- `file` is relative to the repository root and uses forward slashes. It must not contain `..` and must not start with `/`.
+- `quote` is copied exactly from the source: same characters, same spacing. It must appear within `line`..`end_line` and contain at least 4 non-whitespace characters.
+- Quote the code that matters, not a whole function.
+
+## Severity (confirmed verdicts only)
+
+- `likelihood.level`: `low`, `medium`, or `high`.
+- `impact.level`: `low`, `medium`, `high`, or `critical`.
+- `overall`: `critical`, `high`, `medium`, `low`, or `informational`. It can never exceed `impact.level`.
+- Each level carries a `reason`.
+- `cvss_v4` is an optional vector string, for tool interoperability only.
+
+## Run the checks
+
+```sh
+python3 scripts/validate_findings.py <output-dir>/findings.json
+python3 scripts/check_evidence.py <output-dir>/findings.json --target <repo> --use-source-ref
+```
+
+- Use `--use-source-ref` when `source_ref` is set. Otherwise the working tree is checked.
+- Fix every error and re-run. Do not hand-edit quotes to make them pass; re-read the source.
+- A mismatch that reports `found_at_line` means the code moved. Update `line` only after confirming it is the same code.
+- Both scripts print a summary. Add `--json` for machine-readable output. Exit codes: `0` ok, `1` problems found, `2` usage or input error.

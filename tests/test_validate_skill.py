@@ -1,0 +1,61 @@
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from helpers import REPO
+
+VALIDATOR = REPO / "tools" / "validate_skill.py"
+
+
+def run(root):
+    return subprocess.run([sys.executable, "-I", str(VALIDATOR), str(root)],
+                          capture_output=True, text=True, check=False)
+
+
+def make_skill(root, directory, frontmatter, body="# Skill\n"):
+    skill = Path(root) / "skills" / directory
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(f"---\n{frontmatter}\n---\n{body}", encoding="utf-8")
+
+
+class ValidateSkillTests(unittest.TestCase):
+    def test_repository_skill_is_valid(self):
+        result = run(REPO)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_name_must_match_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            make_skill(tmp, "right-name", "name: wrong-name\ndescription: Does a thing.")
+            result = run(tmp)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must match its directory", result.stderr)
+
+    def test_reserved_word(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            make_skill(tmp, "claude-helper", "name: claude-helper\ndescription: Does a thing.")
+            result = run(tmp)
+        self.assertIn("reserved word", result.stderr)
+
+    def test_unknown_key_and_multiline_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            make_skill(tmp, "a-skill", "name: a-skill\ndescription: >\n  folded\nversion: 1")
+            result = run(tmp)
+        self.assertIn("unsupported YAML construct", result.stderr)
+        self.assertIn("unknown frontmatter key 'version'", result.stderr)
+
+    def test_broken_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            make_skill(tmp, "a-skill", "name: a-skill\ndescription: Does a thing.", "See [ref](references/missing.md)\n")
+            result = run(tmp)
+        self.assertIn("does not exist", result.stderr)
+
+    def test_no_skills_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run(tmp)
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

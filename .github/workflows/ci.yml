@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9 is the oldest supported version (the macOS system Python); 3.x is the latest stable.
+        python: ["3.9", "3.x"]
+    steps:
+      # Actions are pinned to full commit SHAs (OWASP AST07: update drift).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Validate skill metadata
+        run: python3 -I tools/validate_skill.py
+      - name: Validate the example findings
+        run: python3 -I skills/code-security-audit/scripts/validate_findings.py skills/code-security-audit/assets/findings.example.json
+      - name: Check the example evidence against the fixture
+        run: python3 -I skills/code-security-audit/scripts/check_evidence.py skills/code-security-audit/assets/findings.example.json --target tests/fixtures/target
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v

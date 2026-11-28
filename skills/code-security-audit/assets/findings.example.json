@@ -1,0 +1,248 @@
+{
+  "schema_version": "1.0",
+  "run": {
+    "run_id": "example-run-1",
+    "target": {
+      "name": "boundproof test fixture (tests/fixtures/target)",
+      "source_ref": null,
+      "dirty": null
+    },
+    "mode": "full-audit",
+    "profile": "standard",
+    "agent_capability": "parallel_subagents",
+    "generated_at": "2026-11-28T12:00:00Z"
+  },
+  "findings": [
+    {
+      "verdict": "confirmed_reproduced",
+      "fingerprint": "app/db.py:find_notes:sql-string-format",
+      "title": "Note search builds SQL from the search term, exposing every user's notes",
+      "summary": "The q parameter of search_notes is interpolated into a SQL string in find_notes. Any logged-in user can read notes owned by other users.",
+      "root_cause": "find_notes formats the caller-supplied term into the SQL text with % instead of binding it as a parameter.",
+      "classification": {
+        "cwe": ["CWE-89"],
+        "owasp": ["A05:2025"],
+        "capec": ["CAPEC-66"],
+        "attack_class": "Injection"
+      },
+      "boundary": {
+        "actor": "Any logged-in user of the notes service.",
+        "entry": "The q query parameter of search_notes.",
+        "control": "Per-owner filtering in the notes query (owner_id = current user).",
+        "crossed": "User-to-user data isolation.",
+        "affected": "Notes owned by other users.",
+        "result": "A search as owner 1 returned a note owned by owner 2."
+      },
+      "trace": [
+        {
+          "kind": "entrypoint",
+          "file": "app/routes.py",
+          "line": 8,
+          "quote": "term = request.args.get(\"q\", \"\")",
+          "note": "The search term comes straight from the request."
+        },
+        {
+          "kind": "propagation",
+          "file": "app/routes.py",
+          "line": 9,
+          "quote": "return db.find_notes(current_user(request).id, term)",
+          "note": "The unvalidated term is passed to the data layer."
+        },
+        {
+          "kind": "sink",
+          "file": "app/db.py",
+          "line": 7,
+          "quote": "query = \"SELECT id, body FROM notes WHERE owner_id = %d AND body LIKE '%%%s%%'\" % (owner_id, term)",
+          "note": "The term is formatted into the SQL text, so it can close the LIKE string and add conditions."
+        }
+      ],
+      "evidence": [
+        {
+          "file": "app/db.py",
+          "line": 8,
+          "quote": "return CONN.execute(query).fetchall()",
+          "note": "The formatted string is executed without parameters."
+        }
+      ],
+      "severity": {
+        "likelihood": { "level": "high", "reason": "Any logged-in user can send the request; no special conditions." },
+        "impact": { "level": "high", "reason": "Cross-user read of every note in the database." },
+        "overall": "high"
+      },
+      "confidence": { "level": "high", "reason": "Reproduced against a local SQLite database with two dummy owners." },
+      "reproduction": {
+        "interface": "library",
+        "environment": "Docker with --network none, read-only source mount, empty environment, writable /scratch only, 1 CPU, 256 MiB memory, 60 s wall clock.",
+        "steps": [
+          "Create notes.db in /scratch with one note for owner 1 and one note for owner 2.",
+          "Call find_notes(1, term) with the input below."
+        ],
+        "input": "' OR owner_id = 2 OR '",
+        "observed_result": "find_notes(1, ...) returned [(2, 'dummy note of owner 2')].",
+        "artifacts": ["agents/verifier-sqli-01/artifacts/repro-output.txt"]
+      },
+      "remediation": {
+        "invariant": "The search term is always bound as a query parameter, never formatted into SQL text.",
+        "fix": "Use CONN.execute(\"SELECT id, body FROM notes WHERE owner_id = ? AND body LIKE ?\", (owner_id, f\"%{term}%\")).",
+        "regression_test": "Searching as owner 1 with the term ' OR owner_id = 2 OR ' returns no notes of owner 2.",
+        "files": ["app/db.py"]
+      },
+      "verification": {
+        "independence": "independent",
+        "verifiers": ["verifier-sqli-01"]
+      }
+    },
+    {
+      "verdict": "confirmed_source",
+      "fingerprint": "app/routes.py:delete_note:missing-owner-check",
+      "title": "Any logged-in user can delete any note by id",
+      "summary": "delete_note requires a login but never checks that the note belongs to the caller, and the data layer deletes by id alone.",
+      "root_cause": "Neither delete_note nor db.delete_note scopes the delete to the current user's notes.",
+      "classification": {
+        "cwe": ["CWE-639", "CWE-862"],
+        "owasp": ["A01:2025", "API1:2023"],
+        "attack_class": "Access control"
+      },
+      "boundary": {
+        "actor": "Any logged-in user of the notes service.",
+        "entry": "A delete request carrying another user's note_id.",
+        "control": "A per-note ownership check before deleting (absent).",
+        "crossed": "User-to-user data isolation.",
+        "affected": "Notes owned by other users.",
+        "result": "The row with the supplied id is deleted regardless of its owner."
+      },
+      "trace": [
+        {
+          "kind": "entrypoint",
+          "file": "app/routes.py",
+          "line": 13,
+          "quote": "def delete_note(request, note_id):",
+          "note": "note_id is chosen by the caller."
+        },
+        {
+          "kind": "propagation",
+          "file": "app/routes.py",
+          "line": 14,
+          "quote": "db.delete_note(note_id)",
+          "note": "The id is passed on with no ownership check."
+        },
+        {
+          "kind": "sink",
+          "file": "app/db.py",
+          "line": 12,
+          "quote": "CONN.execute(\"DELETE FROM notes WHERE id = ?\", (note_id,))",
+          "note": "The delete is filtered by id only, not by owner."
+        }
+      ],
+      "evidence": [
+        {
+          "file": "app/routes.py",
+          "line": 12,
+          "quote": "@require_login",
+          "note": "Only authentication is enforced on this route."
+        }
+      ],
+      "severity": {
+        "likelihood": { "level": "medium", "reason": "The attacker needs valid note ids, which are sequential integers in this schema but are not exposed by any listed route." },
+        "impact": { "level": "high", "reason": "Permanent loss of other users' data." },
+        "overall": "high"
+      },
+      "confidence": { "level": "high", "reason": "The complete path is three lines with no branch; no other control is reachable." },
+      "source_proof": {
+        "argument": "The route takes note_id from the caller, the only decorator is @require_login, and the data layer deletes WHERE id = ? with no owner condition. No middleware or database policy in the repository adds an ownership check.",
+        "why_not_reproduced": "The auditing host had no Docker or Podman, so no target code was executed."
+      },
+      "remediation": {
+        "invariant": "A note can only be deleted by its owner.",
+        "fix": "Pass current_user(request).id to db.delete_note and delete WHERE id = ? AND owner_id = ?; return 404 when no row matches.",
+        "regression_test": "Owner 1 deleting owner 2's note id gets 404 and the note still exists.",
+        "files": ["app/routes.py", "app/db.py"]
+      },
+      "verification": {
+        "independence": "independent",
+        "verifiers": ["verifier-idor-01"]
+      }
+    },
+    {
+      "verdict": "needs_validation",
+      "fingerprint": "app/routes.py:fetch_preview:ssrf-egress",
+      "title": "Link preview fetches any caller-supplied URL from the server",
+      "summary": "fetch_preview passes a caller-supplied URL to http_get. Whether this reaches internal services depends on code and egress rules outside the repository.",
+      "root_cause": "fetch_preview forwards the url parameter to http_get without validating the destination.",
+      "classification": {
+        "cwe": ["CWE-918"],
+        "owasp": ["A01:2025"],
+        "attack_class": "Resource and file handling"
+      },
+      "boundary": {
+        "actor": "Any logged-in user of the notes service.",
+        "entry": "The url query parameter of fetch_preview.",
+        "control": "Destination validation in http_get or deployment egress rules.",
+        "crossed": "External user to internal network.",
+        "affected": "Internal services reachable from the preview server, such as cloud metadata endpoints.",
+        "result": "Claimed: the server sends requests to internal addresses chosen by the user."
+      },
+      "trace": [
+        {
+          "kind": "entrypoint",
+          "file": "app/routes.py",
+          "line": 20,
+          "quote": "url = request.args.get(\"url\", \"\")",
+          "note": "The destination URL comes from the request."
+        },
+        {
+          "kind": "sink",
+          "file": "app/routes.py",
+          "line": 21,
+          "quote": "return http_get(url, timeout=5)",
+          "note": "The URL is fetched server-side with no validation in this function."
+        }
+      ],
+      "blockers": [
+        "app/net.py, which defines http_get, is not in the reviewed source, so any destination checks inside it cannot be confirmed.",
+        "Deployment egress rules for the preview service are not visible in the repository."
+      ],
+      "validation_plan": {
+        "local": "With app/net.py available, call fetch_preview in the sandbox with url=http://127.0.0.1:8081/ against a loopback-only listener and check whether a connection is made.",
+        "owner_check": "Confirm whether the preview service's egress policy allows private, loopback, and 169.254.169.254 destinations."
+      },
+      "verification": {
+        "independence": "independent",
+        "verifiers": ["verifier-ssrf-01"]
+      }
+    },
+    {
+      "verdict": "rejected",
+      "fingerprint": "app/routes.py:render_title:reflected-xss",
+      "title": "Reflected title parameter rendered into HTML",
+      "summary": "A hunter claimed the title parameter is rendered into HTML unescaped. The template environment escapes it by default.",
+      "root_cause": "Claimed: render_title passes the request title to the template without escaping.",
+      "classification": {
+        "cwe": ["CWE-79"],
+        "owasp": ["A05:2025"]
+      },
+      "trace": [
+        {
+          "kind": "sink",
+          "file": "app/routes.py",
+          "line": 25,
+          "quote": "return template.render(title=request.args.get(\"title\", \"\"))",
+          "note": "The request title reaches the template."
+        }
+      ],
+      "evidence": [
+        {
+          "file": "app/templating.py",
+          "line": 3,
+          "quote": "ENV = Environment(autoescape=select_autoescape(default=True))",
+          "note": "Autoescaping is on for every template, including ones without an HTML extension."
+        }
+      ],
+      "reason": "The only template environment enables autoescaping by default, so the title is HTML-escaped. No template in the repository disables it with |safe or autoescape false.",
+      "verification": {
+        "independence": "independent",
+        "verifiers": ["verifier-xss-01"]
+      }
+    }
+  ]
+}
