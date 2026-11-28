@@ -1,0 +1,26 @@
+boundproof
+Copyright 2026 Andres Cespedes Morales
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+This product includes the work and ideas of the third parties listed below.
+
+Third-party notices and attributions
+
+1. cloudflare/security-audit-skill
+   https://github.com/cloudflare/security-audit-skill
+   License: MIT, Copyright (c) Cloudflare, Inc.
+   boundproof adapts its audit methodology: trust-boundary evidence rules,
+   adversarial validation, the coverage ledger, and the attack-class taxonomy.
+   No files have been copied yet. When material is ported, its full MIT
+   license text will be included in third_party/cloudflare-security-audit-skill/LICENSE.
+
+2. OWASP projects (DevSecOps Guideline, Agentic Skills Top 10, ASVS, Top 10 lists)
+   https://owasp.org
+   Referenced and paraphrased, not copied. OWASP documentation is generally
+   licensed CC BY-SA 4.0; any verbatim excerpt must keep that license and attribution.
+
+3. mukul975/anthropic-cybersecurity-skills
+   https://github.com/mukul975/anthropic-cybersecurity-skills
+   License: Apache-2.0
+   Repository tooling ideas (skill validation and description linting).
+   No files have been copied.

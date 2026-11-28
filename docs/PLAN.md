@@ -1,0 +1,101 @@
+# boundproof plan
+
+Living plan. Last updated 2026-11-28.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Brand / repo | `boundproof` (GitHub `pedes/boundproof`; GitHub org and PyPI name were free on 2026-11-28) |
+| Skill name | `code-security-audit` (no existing SKILL.md uses it; avoids Cloudflare's `security-audit` and the built-in `/security-review`) |
+| Scope | Code and repository security. See [SCOPE.md](../SCOPE.md) |
+| Agent support | Agent-neutral, following the [agentskills.io](https://agentskills.io/specification) spec |
+| Script runtime | Python 3.9+ standard library only (3.9 is the macOS system default) |
+| Goal | Community and industry traction, earned with public proof rather than claims |
+| License | Apache-2.0, Copyright 2026 Andres Cespedes Morales (copyright line in NOTICE; LICENSE is the unmodified official text) |
+
+## Lessons from the reference projects
+
+**cloudflare/security-audit-skill** (79k stars): strong evidence rules and adversarial validation. But it grew to about 33k tokens of prose, its mechanics (artifact promotion, state) exist only as prose, `confirmed` is unreachable without an OS sandbox (#160), evidence is not byte-anchored (#134), the target can inject instructions into the auditor (#148), it has no CWE or SARIF output and no evals, and maintenance has stalled with 145 open issues.
+
+**mukul975/anthropic-cybersecurity-skills** (37k stars): breadth (818 skills), but boilerplate content, framework tags that add noise, and unsafe scripts. Its repository CI tooling is worth borrowing.
+
+**OWASP DevSecOps Guideline:** lifecycle coverage, secure-code-review depth triggers, SSDF / CRA / NIS2 mapping.
+
+**OWASP Agentic Skills Top 10 (AST10):** apply it to this skill itself, and add it as an audit domain for agent configuration in targets.
+
+**awesome-agent-skills-security:** benchmarks for evals (VLoc Bench, ATOBench, IssueTrojanBench, Skill-Inject).
+
+**SkillDB / ClawGRC:** ideas only ("what not to do" sections, per-workflow verification checklists). Their licenses are restrictive or unclear, so nothing is copied.
+
+## Design rules
+
+1. Keep the Cloudflare evidence bar: a trust boundary, a concrete result, and adversarial verification.
+2. Anything mechanical is a script, not prose.
+3. `SKILL.md` stays under 500 lines and 5k tokens. Detail lives in `references/` and loads on demand.
+4. Frameworks are labels and coverage maps, never the test for whether something is a finding.
+5. Every file in the target repository is untrusted data.
+
+## Architecture
+
+```
+skills/code-security-audit/
+  SKILL.md                        modes, rules, gotchas, when to load each file
+  references/
+    workflow-quick.md  workflow-diff.md  workflow-threat-model.md
+    workflow-full-audit.md  workflow-fix-verify.md
+    domain-*.md                   ported Cloudflare domains + agent-config (AST10) + pipeline (DevSecOps)
+    frameworks.md  verdicts-and-severity.md
+  assets/
+    findings.schema.json  ledger.schema.json  framework-map.json  report-template.md
+  scripts/                        Python 3.9+ stdlib; --help, JSON on stdout, distinct exit codes
+    state.py            run state, resume, budget accounting
+    validate.py         findings and ledger validation
+    check_evidence.py   verifies quoted bytes exist at file:line for the source ref
+    seed_scanners.py    runs pinned semgrep / gitleaks / osv-scanner as leads, if installed
+    sandbox.py          docker / podman / bwrap / sandbox-exec wrapper that refuses to run if unsafe
+    to_sarif.py  render_report.py
+```
+
+**Agent independence tiers** (recorded in run metadata and stated in the report):
+
+- **A:** parallel subagents, fully independent verification.
+- **B:** sequential subagents only.
+- **C:** no subagents. File handoff between phases; records are marked `independence: "self"`, and the report never claims independent verification.
+
+**Verdicts:** `confirmed_reproduced`, `confirmed_source`, `needs_validation`, `rejected`. Only the confirmed verdicts carry severity.
+
+## Frameworks, one job each
+
+| Job | Framework |
+|---|---|
+| Classify findings | CWE (required); OWASP Top 10 2025 / API 2023 / LLM 2025 / Agentic / AST10 tags |
+| Severity | Contextual likelihood x impact; optional CVSS 4.0 vector |
+| Coverage maps | ASVS 5.0, MASVS, DevSecOps lifecycle areas, SLSA levels |
+| Threat model | STRIDE per trust boundary; MAESTRO and MITRE ATLAS for agentic systems |
+| Compliance roll-up | NIST SSDF; CRA and NIS2 via the DevSecOps mapping |
+| Not used for code findings | ATT&CK, D3FEND, NIST CSF |
+
+## Milestones
+
+1. **Skeleton and CI**: layout, `tools/validate_skill.py` (done), description linting, script tests, AST10 self-scan, CI workflow with actions pinned to commit SHAs.
+2. **Contracts**: findings schema v2 (CWE, tags, quotes, verdict tiers, independence level), `validate.py`, `check_evidence.py`.
+3. **Scripts**: `state.py`, `seed_scanners.py`, `sandbox.py`, `to_sarif.py`, `render_report.py`.
+4. **Knowledge**: port the Cloudflare domains (MIT, with attribution), add the agent-config and pipeline domains, `frameworks.md`, `framework-map.json`.
+5. **Evals**: see [evals/README.md](../evals/README.md). Public scoreboard against cloudflare/security-audit-skill.
+6. **Modes**: diff review (with a GitHub Action), threat model, fix verification.
+7. **Launch**: README with demo, benchmark badges, comparison table; skills.sh, plugin marketplace, awesome lists; write-up post.
+
+## Traction plan
+
+- Launch only with a reproducible benchmark scoreboard.
+- Report real CVEs found through coordinated disclosure.
+- Fix the community pain points the leading skill left open, and credit it.
+- Distribute through skills.sh, the plugin marketplace, and a GitHub Action for PR review.
+- Trust signals: clean skills.sh scanner verdicts, signed releases, SECURITY.md, AST10 self-compliance.
+- Maintain responsively: fast triage, CONTRIBUTING.md, good first issues.
+
+## Open decisions
+
+- Reserve the `boundproof` GitHub org and PyPI name.
+- Domain name and trademark check.

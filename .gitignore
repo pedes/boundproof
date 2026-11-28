@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Audit outputs and scratch space (never commit audit results of third-party code)
+runs/
+scratch/
+*.sarif
+evals/results/
+evals/targets/
+
+# Secrets and local config
+.env
+.env.*
+*.pem
+*.key
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
