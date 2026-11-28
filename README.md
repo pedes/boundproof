@@ -15,6 +15,8 @@ boundproof reports a vulnerability only when it can **prove** that something cro
 
 It covers application code, APIs, CI/CD workflows, dependencies and supply chain, infrastructure-as-code, and agent configuration (AGENTS.md, MCP configs, skills).
 
+**See a sample report:** [docs/examples/REPORT.example.md](docs/examples/REPORT.example.md). It is rendered from [the example findings](skills/code-security-audit/assets/findings.example.json), with every quote re-checked against the sample code.
+
 ## Layout
 
 ```
@@ -47,6 +49,9 @@ python3 -m unittest discover -s tests -v     # run the test suite
 # Validate a findings document and verify its quoted evidence against a repository
 python3 skills/code-security-audit/scripts/validate_findings.py findings.json
 python3 skills/code-security-audit/scripts/check_evidence.py findings.json --target /path/to/repo
+
+# Render the Markdown report (re-checks every quote first)
+python3 skills/code-security-audit/scripts/render_report.py findings.json --target /path/to/repo -o REPORT.md
 
 # Export confirmed findings as SARIF 2.1.0 for GitHub code scanning
 python3 skills/code-security-audit/scripts/to_sarif.py findings.json -o results.sarif

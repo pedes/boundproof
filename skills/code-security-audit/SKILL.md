@@ -34,7 +34,14 @@ python3 scripts/check_evidence.py <output-dir>/findings.json --target <repo> --u
 
 Omit `--use-source-ref` when `run.target.source_ref` is null. Never edit a quote to make it pass; re-read the source.
 
-To export for GitHub code scanning, run `python3 scripts/to_sarif.py <output-dir>/findings.json -o <output-dir>/results.sarif`. The options are in the findings reference.
+Then write the deliverables from the checked findings. Never write report prose by hand:
+
+```sh
+python3 scripts/render_report.py <output-dir>/findings.json --target <repo> --use-source-ref -o <output-dir>/REPORT.md
+python3 scripts/to_sarif.py <output-dir>/findings.json -o <output-dir>/results.sarif
+```
+
+The options for both are in the findings reference.
 
 ## Modes
 

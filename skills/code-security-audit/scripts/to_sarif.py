@@ -43,7 +43,9 @@ VERDICT_LABEL = {
     "confirmed_source": "Confirmed (proven from source)",
     "needs_validation": "Needs validation (no severity)",
 }
-MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|~])")
+
+md, md_cell, md_paragraphs, md_code_block = (
+    findings_lib.md, findings_lib.md_cell, findings_lib.md_paragraphs, findings_lib.md_code_block)
 
 
 def tool_version():
@@ -54,31 +56,6 @@ def tool_version():
     except OSError:
         match = None
     return match.group(1) if match else "0.0.0"
-
-
-# ---------------------------------------------------------------------------
-# Markdown helpers: every value from the findings document is treated as untrusted.
-# ---------------------------------------------------------------------------
-
-def md(text):
-    """Escape text for Markdown so it renders literally: no links, images, HTML, or formatting."""
-    escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return MD_SPECIAL.sub(r"\\\1", escaped)
-
-
-def md_cell(text):
-    return md(" ".join(text.split()))
-
-
-def md_code_block(text, indent=""):
-    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
-    fence = "`" * max(3, longest + 1)
-    body = "\n".join(indent + line for line in text.split("\n"))
-    return f"{indent}{fence}\n{body}\n{indent}{fence}"
-
-
-def md_paragraphs(text):
-    return "\n\n".join(md(part) for part in text.split("\n") if part.strip())
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +116,7 @@ def help_markdown(finding):
     for index, step in enumerate(finding["trace"], start=1):
         location = f"{step['file']}:{step['line']}"
         steps.append(f"{index}. {md(location)} ({step['kind']}): {md(' '.join(step['note'].split()))}\n"
-                     + md_code_block(step["quote"], indent="   "))
+                     + md_code_block(step["quote"], indent="   ", path=step["file"]))
     parts.append("### Trace\n\n" + "\n".join(steps))
 
     if "reproduction" in finding:

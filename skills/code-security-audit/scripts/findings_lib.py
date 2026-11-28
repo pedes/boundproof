@@ -455,3 +455,57 @@ def validate_document(document, schema):
     validate_schema(document, schema, schema, "$", errors)
     check_semantics(document, errors)
     return errors
+
+
+# ---------------------------------------------------------------------------
+# Markdown rendering. Finding text can originate in the audited repository, so every value
+# is escaped to render literally: no links, images, HTML, tables, headings, or formatting.
+# ---------------------------------------------------------------------------
+
+MD_INLINE_SPECIAL = re.compile(r"([\\`*_\[\]|~])")
+MD_LINE_START_MARK = re.compile(r"^(\s*)([#+=-])")
+MD_LINE_START_NUMBER = re.compile(r"^(\s*\d+)([.)])")
+CODE_LANGUAGES = {
+    ".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript",
+    ".tsx": "tsx", ".jsx": "jsx", ".go": "go", ".rb": "ruby", ".java": "java", ".kt": "kotlin",
+    ".rs": "rust", ".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".cs": "csharp", ".php": "php",
+    ".swift": "swift", ".sh": "bash", ".yml": "yaml", ".yaml": "yaml", ".json": "json", ".tf": "hcl",
+    ".sql": "sql", ".html": "html", ".xml": "xml", ".toml": "toml",
+}
+
+
+def md(text):
+    """Escape untrusted text placed inside a line (after a prefix, in a heading, or in a table cell).
+
+    Line breaks are folded into spaces so the value cannot start a new Markdown block.
+    """
+    if "\n" in text or "\r" in text:
+        text = " ".join(text.splitlines())
+    escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    escaped = MD_INLINE_SPECIAL.sub(r"\\\1", escaped)
+    return escaped.replace("://", "\\://").replace("www.", "www\\.")  # no bare autolinks
+
+
+def md_line_start(text):
+    """Escape untrusted text that begins a line: also neutralize heading, list, and underline markers."""
+    escaped = md(text)
+    escaped = MD_LINE_START_MARK.sub(lambda m: m.group(1) + "\\" + m.group(2), escaped)
+    return MD_LINE_START_NUMBER.sub(lambda m: m.group(1) + "\\" + m.group(2), escaped)
+
+
+def md_cell(text):
+    """Escape text for a single line or table cell; all whitespace runs collapse to one space."""
+    return md(" ".join(text.split()))
+
+
+def md_paragraphs(text):
+    return "\n\n".join(md_line_start(part.strip()) for part in text.split("\n") if part.strip())
+
+
+def md_code_block(text, indent="", path=None):
+    """Fence untrusted code with a fence longer than any backtick run inside it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    language = CODE_LANGUAGES.get(os.path.splitext(path)[1].lower(), "") if path else ""
+    body = "\n".join(indent + line for line in text.split("\n"))
+    return f"{indent}{fence}{language}\n{body}\n{indent}{fence}"

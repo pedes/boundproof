@@ -73,6 +73,19 @@ python3 scripts/check_evidence.py <output-dir>/findings.json --target <repo> --u
 - A mismatch that reports `found_at_line` means the code moved. Update `line` only after confirming it is the same code.
 - Both scripts print a summary. Add `--json` for machine-readable output. Exit codes: `0` ok, `1` problems found, `2` usage or input error.
 
+## Render the report
+
+```sh
+python3 scripts/render_report.py <output-dir>/findings.json --target <repo> --use-source-ref -o <output-dir>/REPORT.md
+```
+
+- **Content comes only from `findings.json`.** The report holds a summary with counts, confirmed findings ordered by severity, leads that need validation (no severity), rejected claims, and method and limits.
+- **Always pass `--target`.** It re-checks every quote first and refuses to write a report if any quote fails. Without it, the report states that quotes were not re-checked.
+- **Leave the prose alone.** Do not edit the generated report to add claims. Change `findings.json`, re-run the checks, and render again.
+- **The report never claims coverage.** It will report which parts of the repository were reviewed only once a coverage ledger exists.
+
+See `docs/examples/REPORT.example.md` in the boundproof repository for the rendered example.
+
 ## Export to SARIF
 
 Run the export only after both checks pass:
