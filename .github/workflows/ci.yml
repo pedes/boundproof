@@ -14,22 +14,40 @@ concurrency:
 
 jobs:
   test:
-    name: test (python ${{ matrix.python }})
+    name: test (python latest)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        # 3.9 is the oldest supported version (the macOS system Python); 3.x is the latest stable.
-        python: ["3.9", "3.x"]
     steps:
-      # Actions are pinned to full commit SHAs (OWASP AST07: update drift).
+      # Actions and images are pinned to full SHAs or digests (OWASP AST07: update drift).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.x"
+      - name: Validate skill metadata
+        run: python3 -I tools/validate_skill.py
+      - name: Validate the example findings
+        run: python3 -I skills/code-security-audit/scripts/validate_findings.py skills/code-security-audit/assets/findings.example.json
+      - name: Check the example evidence against the fixture
+        run: python3 -I skills/code-security-audit/scripts/check_evidence.py skills/code-security-audit/assets/findings.example.json --target tests/fixtures/target
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
+
+  test-oldest:
+    # Python 3.9 is the macOS system Python and the oldest supported version. setup-python no longer
+    # ships it for current Ubuntu runners, so this job runs in the official image, pinned by digest.
+    name: test (python 3.9)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: python:3.9@sha256:da5aee29682d12a6649f51c8d6f15b87deb3e6c524b923c41d0cb3304d07c913
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python version
+        run: python3 --version
       - name: Validate skill metadata
         run: python3 -I tools/validate_skill.py
       - name: Validate the example findings
