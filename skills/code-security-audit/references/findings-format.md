@@ -72,3 +72,16 @@ python3 scripts/check_evidence.py <output-dir>/findings.json --target <repo> --u
 - Fix every error and re-run. Do not hand-edit quotes to make them pass; re-read the source.
 - A mismatch that reports `found_at_line` means the code moved. Update `line` only after confirming it is the same code.
 - Both scripts print a summary. Add `--json` for machine-readable output. Exit codes: `0` ok, `1` problems found, `2` usage or input error.
+
+## Export to SARIF
+
+Run the export only after both checks pass:
+
+```sh
+python3 scripts/to_sarif.py <output-dir>/findings.json -o <output-dir>/results.sarif
+```
+
+- **What is exported:** confirmed findings become security results with a GitHub severity. Add `--include-leads` to also export `needs_validation` records, as notes without severity. `rejected` records are never exported.
+- **`--path-prefix DIR`:** use it when the audited target is a subdirectory of the repository that receives the upload. Paths in SARIF must resolve from that repository's root.
+- **`--repository-uri https://...`:** records the audited commit (`run.target.source_ref`) in the SARIF file.
+- **Uploading:** upload the file with GitHub's `github/codeql-action/upload-sarif` action, or with `gh api` against the code-scanning SARIF endpoint. Never upload findings about a third party's private code without permission.

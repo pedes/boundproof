@@ -56,7 +56,8 @@ skills/code-security-audit/
     state.py            run state, resume, budget accounting
     seed_scanners.py    runs pinned semgrep / gitleaks / osv-scanner as leads, if installed
     sandbox.py          docker / podman / bwrap / sandbox-exec wrapper that refuses to run if unsafe
-    to_sarif.py  render_report.py
+    to_sarif.py         SARIF 2.1.0 export for GitHub code scanning (done; CI validates against the official schema)
+    render_report.py    Markdown report
 ```
 
 **Agent independence tiers** (recorded in run metadata and stated in the report):
@@ -82,7 +83,7 @@ skills/code-security-audit/
 
 1. **Skeleton and CI**: layout and `tools/validate_skill.py` (done); CI workflow with SHA-pinned actions (done); description linting and an AST10 self-scan (to do).
 2. **Contracts**: findings schema 1.0 with CWE, OWASP tags, quoted evidence, four verdicts, and verification independence; `validate_findings.py`; `check_evidence.py`; 58 unit tests (done). Coverage-ledger schema and validator (to do).
-3. **Scripts**: `state.py`, `seed_scanners.py`, `sandbox.py`, `to_sarif.py`, `render_report.py`.
+3. **Scripts**: `to_sarif.py` (done); `render_report.py`, `state.py`, `seed_scanners.py`, `sandbox.py` (to do).
 4. **Knowledge**: port the Cloudflare domains (MIT, with attribution), add the agent-config and pipeline domains, `frameworks.md`, `framework-map.json`.
 5. **Evals**: see [evals/README.md](../evals/README.md). Public scoreboard against cloudflare/security-audit-skill.
 6. **Modes**: diff review (with a GitHub Action), threat model, fix verification.

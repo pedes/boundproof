@@ -47,6 +47,9 @@ python3 -m unittest discover -s tests -v     # run the test suite
 # Validate a findings document and verify its quoted evidence against a repository
 python3 skills/code-security-audit/scripts/validate_findings.py findings.json
 python3 skills/code-security-audit/scripts/check_evidence.py findings.json --target /path/to/repo
+
+# Export confirmed findings as SARIF 2.1.0 for GitHub code scanning
+python3 skills/code-security-audit/scripts/to_sarif.py findings.json -o results.sarif
 ```
 
 `tests/fixtures/target/` contains deliberately vulnerable sample code used by the tests. It is never executed.
