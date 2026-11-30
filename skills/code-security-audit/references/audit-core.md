@@ -13,7 +13,7 @@ The evidence model follows [cloudflare/security-audit-skill](https://github.com/
 
 ## What the host can do
 
-Pass the host's real capability to `init_run.py --capability`. It is recorded in the run and stated in the report.
+Pass the capability this run will actually use to `init_run.py --capability`: what you will do, not what the host could do. If the host can start subagents but you will not (for example, because the user has not allowed it), record `single_agent`. The report states verification from the records themselves, so a wrong value here only produces validation errors, never a false claim.
 
 | Capability | Hunters | Verification |
 |---|---|---|

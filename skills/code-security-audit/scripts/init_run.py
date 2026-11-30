@@ -131,7 +131,7 @@ def main(argv=None):
     parser.add_argument("--target", required=True, help="root directory of the repository to audit")
     parser.add_argument("--mode", required=True, choices=MODES)
     parser.add_argument("--capability", required=True, choices=CAPABILITIES,
-                        help="what the host agent can actually do")
+                        help="what this run will actually use (not what the host could do)")
     parser.add_argument("--profile", choices=PROFILES, help="full-audit depth (default: standard for full-audit)")
     parser.add_argument("--name", help="display name of the target (default: its directory name)")
     parser.add_argument("--base", help="diff mode: the base branch, tag, or commit to compare HEAD against")

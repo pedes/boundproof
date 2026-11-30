@@ -31,6 +31,7 @@ Exit codes: 0 = all jobs ran, 1 = some jobs failed, 2 = usage or input error.
 import argparse
 import datetime
 import json
+import os
 import secrets
 import shlex
 import shutil
@@ -51,7 +52,7 @@ PROMPT = """Use the code-security-audit skill to run a {label} of the repository
 
 - Start the run with the skill's init_run.py and pass --out {out}.
 - Work autonomously to the end of the workflow, including the closing checks; do not ask questions.
-- Record your real host capability.
+- Record the agent capability you will actually use in this run.
 """
 
 
@@ -62,7 +63,11 @@ def render_command(template, values):
         raise evallib.EvalError(f"--agent: {exc}")
     if not parts:
         raise evallib.EvalError("--agent is empty")
-    return [part.format(**values) for part in parts]
+    command = [part.format(**values) for part in parts]
+    # The agent runs inside its workspace, so a relative program path is resolved from where run.py was invoked.
+    if "/" in command[0] and not os.path.isabs(command[0]):
+        command[0] = os.path.abspath(command[0])
+    return command
 
 
 def copy_outputs(out_dir, dest):

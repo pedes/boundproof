@@ -70,6 +70,24 @@ class ContentTests(unittest.TestCase):
         self.assertIn("no finding was independently verified", text)
         self.assertIn("not independently verified", section(text, "## Confirmed findings"))
 
+    def test_method_lines_follow_the_records_not_the_capability(self):
+        doc = example()
+        doc["findings"] = [f for f in doc["findings"] if f["verdict"] == "confirmed_source"]
+        method = section(render(doc), "## Method and limits")
+        self.assertIn("no target code was run", method)
+        self.assertNotIn("sandbox", method)
+        self.assertIn("Every record was checked by an agent that did not find it.", method)
+        doc["findings"] = []  # declared parallel_subagents, but nothing was verified
+        method = section(render(doc), "## Method and limits")
+        self.assertIn("There were no records to verify.", method)
+        self.assertNotIn("did not find it", method)
+
+    def test_mixed_verification_is_counted(self):
+        doc = example()
+        doc["findings"][3]["verification"]["independence"] = "self"  # the rejected record
+        self.assertIn("3 of 4 records were checked by an agent that did not find them",
+                      section(render(doc), "## Method and limits"))
+
     def test_code_blocks_use_language_from_extension(self):
         self.assertIn("```python\n", render())
 

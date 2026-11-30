@@ -4,9 +4,10 @@
 #   python3 evals/harness/run.py --cases syn-sqli-notes \
 #     --agent 'evals/adapters/claude-code.sh {target} {out} {prompt_file} {skill} {metrics}'
 #
-# Each job costs real tokens. Check the flags against your Claude Code version (claude --help).
-# Isolation caveat: user-level settings, memory, and plugins may still load. Before publishing
-# numbers, run with a clean configuration so only this skill is in play.
+# Each job costs real tokens. Flags checked against Claude Code 2.1.333.
+# Isolation: user settings (and the plugins they enable), MCP servers, and session history are
+# not loaded, and the new workspace path has no auto-memory. Skills synced to ~/.claude/skills
+# can still load. --bare isolates fully but needs ANTHROPIC_API_KEY; use it for published numbers.
 set -eu
 
 target=$1
@@ -24,10 +25,13 @@ cd "$workspace"
 # Writes outside $out are caught by the harness as target modification when they land in the target.
 claude -p "$(cat "$prompt_file")" \
   --output-format json \
+  --setting-sources project \
+  --strict-mcp-config \
+  --no-session-persistence \
   --allowedTools "Read,Grep,Glob,Write,Edit,Bash(python3:*)" \
-  > "$workspace/claude-result.json"
+  > "$(dirname "$metrics")/claude-result.json"
 
-python3 - "$workspace/claude-result.json" "$metrics" <<'EOF'
+python3 - "$(dirname "$metrics")/claude-result.json" "$metrics" <<'EOF'
 import json
 import sys
 

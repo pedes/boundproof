@@ -216,6 +216,14 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("outside the boundproof repository", result.stderr)
         self.assertFalse((REPO / "evals" / "work-test").exists())
 
+    def test_relative_agent_path_resolved_from_invocation_directory(self):
+        import run  # noqa: E402  (evals/harness is on sys.path)
+        values = {"target": "/w/target", "out": "/w/out", "prompt_file": "p", "skill": "s", "mode": "quick",
+                  "metrics": "m"}
+        command = run.render_command("evals/adapters/claude-code.sh {target} {out}", values)
+        self.assertEqual(command, [os.path.abspath("evals/adapters/claude-code.sh"), "/w/target", "/w/out"])
+        self.assertEqual(run.render_command("claude -p x", values)[0], "claude")  # bare names use PATH
+
     def test_usage_errors(self):
         self.assertEqual(harness(RUN, "--cases", "syn-sqli-notes").returncode, 2)  # no --agent
         self.assertEqual(harness(RUN, "--dry-run", "--cases", "nope", "--results", self.tmp / "r").returncode, 2)

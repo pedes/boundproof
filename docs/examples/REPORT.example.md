@@ -245,5 +245,5 @@ Files were counted in the working tree.
 - Findings come from source review plus local checks in a sandbox with no network access. No deployed system was tested.
 - A confirmed finding proves that a lower-trust actor crosses a trust boundary, with quoted source evidence.
 - Leads that need validation name the exact missing fact. They have no severity and are not confirmed vulnerabilities.
-- The host ran parallel subagents. Each finding was checked by an agent that did not find it.
+- Every record was checked by an agent that did not find it.
 - Coverage comes from the ledger above. Every file cited as evidence lies in an area it records as reviewed or partially reviewed.

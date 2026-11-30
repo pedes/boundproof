@@ -199,7 +199,7 @@ def summary_section(document, confirmed, leads, rejected, evidence_note, coverag
         notes.append("This is a **partial pass**. It does not cover the whole repository.")
     notes.append("One audit run does not find everything; repeated runs find more.")
     if run["agent_capability"] == "single_agent":
-        notes.append("The host agent had no subagents, so **no finding was independently verified**.")
+        notes.append("This run used no subagents, so **no finding was independently verified**.")
     return "\n\n".join(["## Summary", "\n".join(facts), "\n".join(table), " ".join(notes)])
 
 
@@ -246,17 +246,31 @@ def coverage_section(coverage):
     return "\n\n".join(parts)
 
 
+def verification_summary(findings):
+    """Describe what verification actually happened, from the records rather than the declared capability."""
+    if not findings:
+        return "There were no records to verify."
+    independent = sum(1 for f in findings if f["verification"]["independence"] == "independent")
+    if independent == len(findings):
+        return "Every record was checked by an agent that did not find it."
+    if independent == 0:
+        return "No record was checked by a separate agent; the agent that found each one also verified it."
+    return (f"{independent} of {len(findings)} records were checked by an agent that did not find them; "
+            "the rest were verified by the agent that found them.")
+
+
 def method_section(document, coverage=None):
-    capability = {
-        "parallel_subagents": "The host ran parallel subagents. Each finding was checked by an agent that did not find it.",
-        "sequential_subagents": "The host ran subagents one at a time. Each finding was checked by an agent that did not find it.",
-        "single_agent": "The host had no subagents. The same agent found and checked every finding.",
-    }[document["run"]["agent_capability"]]
+    findings = document["findings"]
+    if any(f["verdict"] == "confirmed_reproduced" for f in findings):
+        execution = ("Findings come from source review plus local checks in a sandbox with no network access. "
+                     "No deployed system was tested.")
+    else:
+        execution = "Findings come from source review only; no target code was run. No deployed system was tested."
     lines = [
-        "- Findings come from source review plus local checks in a sandbox with no network access. No deployed system was tested.",
+        "- " + execution,
         "- A confirmed finding proves that a lower-trust actor crosses a trust boundary, with quoted source evidence.",
         "- Leads that need validation name the exact missing fact. They have no severity and are not confirmed vulnerabilities.",
-        "- " + capability,
+        "- " + verification_summary(findings),
     ]
     if coverage:
         lines.append("- Coverage comes from the ledger above. Every file cited as evidence lies in an area it records as reviewed or partially reviewed.")
