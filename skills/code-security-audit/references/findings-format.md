@@ -76,13 +76,13 @@ python3 scripts/check_evidence.py <output-dir>/findings.json --target <repo> --u
 ## Render the report
 
 ```sh
-python3 scripts/render_report.py <output-dir>/findings.json --target <repo> --use-source-ref -o <output-dir>/REPORT.md
+python3 scripts/render_report.py <output-dir>/findings.json --ledger <output-dir>/ledger.json --target <repo> --use-source-ref -o <output-dir>/REPORT.md
 ```
 
-- **Content comes only from `findings.json`.** The report holds a summary with counts, confirmed findings ordered by severity, leads that need validation (no severity), rejected claims, and method and limits.
+- **Content comes only from `findings.json`.** The report holds a summary with counts, confirmed findings ordered by severity, leads that need validation (no severity), rejected claims, coverage (with a ledger), and method and limits.
 - **Always pass `--target`.** It re-checks every quote first and refuses to write a report if any quote fails. Without it, the report states that quotes were not re-checked.
 - **Leave the prose alone.** Do not edit the generated report to add claims. Change `findings.json`, re-run the checks, and render again.
-- **The report never claims coverage.** It will report which parts of the repository were reviewed only once a coverage ledger exists.
+- **Coverage comes only from the ledger.** Pass `--ledger <output-dir>/ledger.json` to add a Coverage section (see `references/coverage-ledger.md`). Without it, the report makes no claim about which parts of the repository were reviewed.
 
 See `docs/examples/REPORT.example.md` in the boundproof repository for the rendered example.
 

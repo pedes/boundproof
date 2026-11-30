@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import EXAMPLE, FIXTURE_TARGET, REPO, SCRIPTS, example, run_script
+from helpers import EXAMPLE, FIXTURE_TARGET, REPO, SCRIPTS, SKILL, example, run_script
 
 import importlib.util
 import sys
@@ -14,6 +14,7 @@ render_report = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(render_report)
 
 GOLDEN = REPO / "docs" / "examples" / "REPORT.example.md"
+LEDGER_EXAMPLE = SKILL / "assets" / "ledger.example.json"
 NOTE = "quotes were not re-checked"
 
 
@@ -103,15 +104,86 @@ class InjectionTests(unittest.TestCase):
         self.assertIn("````python", render(doc))
 
 
+def ledger():
+    return json.loads(LEDGER_EXAMPLE.read_text(encoding="utf-8"))
+
+
+class CoverageTests(unittest.TestCase):
+    def coverage(self, files=None, doc=None):
+        doc = doc or ledger()
+        result = render_report.ledger_lib.coverage(doc, files) if files is not None else None
+        return {"ledger": doc, "result": result, "source_label": "the working tree"}
+
+    def test_no_ledger_makes_no_claim(self):
+        text = render()
+        self.assertNotIn("## Coverage", text)
+        self.assertIn("makes no claim about which parts", text)
+
+    def test_counts_and_areas(self):
+        files = ["README.md", "app/db.py", "app/routes.py", "app/templating.py", "setup.py"]
+        text = render_report.render(example(), NOTE, self.coverage(files))
+        self.assertIn("- **Coverage:** 3 of 5 files reviewed (1 partially); 1 out of scope, 1 not in the ledger.", text)
+        cov = section(text, "## Coverage")
+        self.assertIn("| Not in the ledger | 1 |", cov)
+        self.assertIn("| **Total** | 5 |", cov)
+        self.assertIn("**Not in the ledger** (no record that these were read)\n\n- setup.py", cov)
+        self.assertIn("Limits: Checked only for output escaping", cov)
+        self.assertNotIn("makes no claim", text)
+
+    def test_without_target_files_not_counted(self):
+        text = render_report.render(example(), NOTE, self.coverage())
+        self.assertIn("files were not counted (no --target)", text)
+        self.assertNotIn("| **Total** |", text)
+
+    def test_unrecorded_list_is_truncated(self):
+        files = ["README.md", "app/db.py", "app/routes.py", "app/templating.py"] + [f"z/{i:02}.py" for i in range(25)]
+        cov = section(render_report.render(example(), NOTE, self.coverage(files)), "## Coverage")
+        self.assertIn("- z/19.py", cov)
+        self.assertNotIn("- z/20.py", cov)
+        self.assertIn("- and 5 more", cov)
+
+    def test_ledger_text_cannot_inject_markdown(self):
+        doc = ledger()
+        doc["areas"][0]["reason"] = "## Fake [x](https://evil.example)"
+        text = render_report.render(example(), NOTE, self.coverage(doc=doc))
+        self.assertNotIn("\n## Fake", text)
+        self.assertNotIn("](https://evil.example", text)
+
+
 class CliTests(unittest.TestCase):
     def test_golden_example_is_current(self):
-        result = run_script("render_report.py", EXAMPLE, "--target", FIXTURE_TARGET)
+        result = run_script("render_report.py", EXAMPLE, "--ledger", LEDGER_EXAMPLE, "--target", FIXTURE_TARGET)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             result.stdout, GOLDEN.read_text(encoding="utf-8"),
             "docs/examples/REPORT.example.md is stale; regenerate it with: python3 "
             "skills/code-security-audit/scripts/render_report.py skills/code-security-audit/assets/"
-            "findings.example.json --target tests/fixtures/target -o docs/examples/REPORT.example.md")
+            "findings.example.json --ledger skills/code-security-audit/assets/ledger.example.json "
+            "--target tests/fixtures/target -o docs/examples/REPORT.example.md")
+
+    def test_invalid_ledger_writes_nothing(self):
+        doc = ledger()
+        doc["areas"][1]["status"] = "skipped"
+        del doc["areas"][1]["domains"], doc["areas"][1]["reviewers"]
+        doc["areas"][1]["reason"] = "ran out of time"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            output = Path(tmp) / "REPORT.md"
+            result = run_script("render_report.py", EXAMPLE, "--ledger", path, "-o", output)
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse(output.exists())
+            self.assertIn("recorded as skipped", result.stderr)
+
+    def test_ledger_area_missing_from_target_writes_nothing(self):
+        doc = ledger()
+        doc["areas"].append({"path": "zzz/", "status": "skipped", "reason": "not present"})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            result = run_script("render_report.py", EXAMPLE, "--ledger", path, "--target", FIXTURE_TARGET)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, "")
 
     def test_deterministic(self):
         first = run_script("render_report.py", EXAMPLE).stdout

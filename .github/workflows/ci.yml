@@ -31,6 +31,8 @@ jobs:
         run: python3 -I skills/code-security-audit/scripts/validate_findings.py skills/code-security-audit/assets/findings.example.json
       - name: Check the example evidence against the fixture
         run: python3 -I skills/code-security-audit/scripts/check_evidence.py skills/code-security-audit/assets/findings.example.json --target tests/fixtures/target
+      - name: Validate the example ledger against the findings and the fixture
+        run: python3 -I skills/code-security-audit/scripts/validate_ledger.py skills/code-security-audit/assets/ledger.example.json --findings skills/code-security-audit/assets/findings.example.json --target tests/fixtures/target
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v
       - name: Validate generated SARIF against the official SARIF 2.1.0 schema
@@ -66,5 +68,7 @@ jobs:
         run: python3 -I skills/code-security-audit/scripts/validate_findings.py skills/code-security-audit/assets/findings.example.json
       - name: Check the example evidence against the fixture
         run: python3 -I skills/code-security-audit/scripts/check_evidence.py skills/code-security-audit/assets/findings.example.json --target tests/fixtures/target
+      - name: Validate the example ledger against the findings and the fixture
+        run: python3 -I skills/code-security-audit/scripts/validate_ledger.py skills/code-security-audit/assets/ledger.example.json --findings skills/code-security-audit/assets/findings.example.json --target tests/fixtures/target
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v

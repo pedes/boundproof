@@ -10,7 +10,7 @@ metadata:
 
 # Code Security Audit
 
-> **Status: pre-alpha.** The findings format and its checks are ready. The audit workflows are not written yet. Do not rely on this skill for a real audit until this notice is removed.
+> **Status: pre-alpha.** The findings and coverage formats and their checks are ready. The audit workflows are not written yet. Do not rely on this skill for a real audit until this notice is removed.
 
 Find vulnerabilities that cross a real trust boundary, prove each one with quoted source evidence, and give owners the smallest fix that works.
 
@@ -34,10 +34,22 @@ python3 scripts/check_evidence.py <output-dir>/findings.json --target <repo> --u
 
 Omit `--use-source-ref` when `run.target.source_ref` is null. Never edit a quote to make it pass; re-read the source.
 
-Then write the deliverables from the checked findings. Never write report prose by hand:
+## Coverage
+
+Record what you actually read in `ledger.json`. Read [references/coverage-ledger.md](references/coverage-ledger.md) first. Then check it against the findings and the target:
 
 ```sh
-python3 scripts/render_report.py <output-dir>/findings.json --target <repo> --use-source-ref -o <output-dir>/REPORT.md
+python3 scripts/validate_ledger.py <output-dir>/ledger.json --findings <output-dir>/findings.json --target <repo> --use-source-ref
+```
+
+Mark an area `reviewed` only if you read every file in it for the listed domains. Use `partial` or `skipped` for anything less.
+
+## Deliverables
+
+Write the deliverables from the checked records. Never write report prose by hand:
+
+```sh
+python3 scripts/render_report.py <output-dir>/findings.json --ledger <output-dir>/ledger.json --target <repo> --use-source-ref -o <output-dir>/REPORT.md
 python3 scripts/to_sarif.py <output-dir>/findings.json -o <output-dir>/results.sarif
 ```
 

@@ -197,10 +197,13 @@ def _pattern_ok(pattern, value):
     return re.search(pattern, value) is not None
 
 
-def _branch_discriminator(branch, root):
-    node = _resolve(branch["$ref"], root) if "$ref" in branch else branch
-    verdict = node.get("properties", {}).get("verdict", {})
-    return verdict.get("const"), node
+def _discriminator_key(nodes):
+    """Return the property that every branch pins with `const` (such as verdict or status), or None."""
+    common = None
+    for node in nodes:
+        keys = {k for k, v in node.get("properties", {}).items() if isinstance(v, dict) and "const" in v}
+        common = keys if common is None else common & keys
+    return sorted(common)[0] if common else None
 
 
 def validate_schema(value, schema, root, location, errors):
@@ -268,18 +271,17 @@ def validate_schema(value, schema, root, location, errors):
 
 
 def _validate_one_of(value, branches, root, location, errors):
-    discriminated = [_branch_discriminator(b, root) for b in branches]
-    if all(const is not None for const, _ in discriminated):
-        verdicts = [const for const, _ in discriminated]
+    nodes = [_resolve(b["$ref"], root) if "$ref" in b else b for b in branches]
+    key = _discriminator_key(nodes)
+    if key is not None:
+        consts = [node["properties"][key]["const"] for node in nodes]
         if not isinstance(value, dict):
             errors.add(location, "expected object")
             return
-        verdict = value.get("verdict")
-        if verdict not in verdicts:
-            errors.add(location, "verdict must be one of " + ", ".join(json.dumps(v) for v in verdicts))
+        if value.get(key) not in consts:
+            errors.add(location, f"{key} must be one of " + ", ".join(json.dumps(v) for v in consts))
             return
-        node = discriminated[verdicts.index(verdict)][1]
-        validate_schema(value, node, root, location, errors)
+        validate_schema(value, nodes[consts.index(value[key])], root, location, errors)
         return
     matches = 0
     for branch in branches:

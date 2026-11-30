@@ -1,6 +1,6 @@
 # boundproof plan
 
-Living plan. Last updated 2026-11-28.
+Living plan. Last updated 2026-11-30.
 
 ## Decisions
 
@@ -50,14 +50,15 @@ skills/code-security-audit/
     findings.schema.json  ledger.schema.json  framework-map.json  report-template.md
   scripts/                        Python 3.9+ stdlib; --help, JSON on stdout, distinct exit codes
     findings_lib.py     shared loader, schema interpreter, semantic rules (done)
+    ledger_lib.py       ledger rules, findings cross-check, safe file listing, coverage counts (done)
     validate_findings.py  findings validation (done)
     check_evidence.py   verifies quotes exist at file:line in the worktree or at a commit (done)
-    validate_ledger.py  coverage-ledger validation
+    validate_ledger.py  coverage-ledger validation, cross-checked against findings and the target (done)
     state.py            run state, resume, budget accounting
     seed_scanners.py    runs pinned semgrep / gitleaks / osv-scanner as leads, if installed
     sandbox.py          docker / podman / bwrap / sandbox-exec wrapper that refuses to run if unsafe
     to_sarif.py         SARIF 2.1.0 export for GitHub code scanning (done; CI validates against the official schema)
-    render_report.py    Markdown report derived only from findings.json (done; golden example in docs/examples)
+    render_report.py    Markdown report derived only from findings.json and ledger.json (done; golden example in docs/examples)
 ```
 
 **Agent independence tiers** (recorded in run metadata and stated in the report):
@@ -82,7 +83,7 @@ skills/code-security-audit/
 ## Milestones
 
 1. **Skeleton and CI**: layout and `tools/validate_skill.py` (done); CI workflow with SHA-pinned actions (done); description linting and an AST10 self-scan (to do).
-2. **Contracts**: findings schema 1.0 with CWE, OWASP tags, quoted evidence, four verdicts, and verification independence; `validate_findings.py`; `check_evidence.py`; 58 unit tests (done). Coverage-ledger schema and validator (to do).
+2. **Contracts**: findings schema 1.0 with CWE, OWASP tags, quoted evidence, four verdicts, and verification independence; `validate_findings.py`; `check_evidence.py`; 58 unit tests (done). Coverage-ledger schema 1.0, `validate_ledger.py`, and a Coverage section in the report (done; 137 tests in total).
 3. **Scripts**: `to_sarif.py` and `render_report.py` (done); `state.py`, `seed_scanners.py`, `sandbox.py` (to do).
 4. **Knowledge**: port the Cloudflare domains (MIT, with attribution), add the agent-config and pipeline domains, `frameworks.md`, `framework-map.json`.
 5. **Evals**: see [evals/README.md](../evals/README.md). Public scoreboard against cloudflare/security-audit-skill.

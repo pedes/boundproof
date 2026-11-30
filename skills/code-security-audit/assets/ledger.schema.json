@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/pedes/boundproof/blob/main/skills/code-security-audit/assets/ledger.schema.json",
+  "title": "boundproof coverage ledger",
+  "description": "What an audit run reviewed, at what depth, and what it left out. Validate with scripts/validate_ledger.py. The report states coverage only from this record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "areas"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "description": "Must equal run.run_id in the findings document of the same run."
+    },
+    "areas": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5000,
+      "description": "Sorted by path, each path once. A path ending in '/' is a directory and covers every file under it; the most specific matching area decides a file's status.",
+      "items": { "$ref": "#/$defs/area" }
+    }
+  },
+  "$defs": {
+    "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "domain": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
+    "agent_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+    "domains": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/domain" },
+      "description": "Vulnerability domains actually checked in this area, for example injection or access-control."
+    },
+    "reviewers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/agent_id" }
+    },
+
+    "area": {
+      "oneOf": [
+        { "$ref": "#/$defs/reviewed" },
+        { "$ref": "#/$defs/partial" },
+        { "$ref": "#/$defs/skipped" },
+        { "$ref": "#/$defs/out_of_scope" }
+      ]
+    },
+    "reviewed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "domains", "reviewers"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "status": { "const": "reviewed", "description": "Every file was read and every listed domain was traced to a conclusion." },
+        "domains": { "$ref": "#/$defs/domains" },
+        "reviewers": { "$ref": "#/$defs/reviewers" }
+      }
+    },
+    "partial": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "domains", "reviewers", "reason"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "status": { "const": "partial", "description": "Some files or some domains were reviewed; reason names what was left out." },
+        "domains": { "$ref": "#/$defs/domains" },
+        "reviewers": { "$ref": "#/$defs/reviewers" },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    },
+    "skipped": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "reason"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "status": { "const": "skipped", "description": "In scope but not reviewed, for example because the budget ran out." },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    },
+    "out_of_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "reason"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "status": { "const": "out_of_scope", "description": "Deliberately excluded, for example vendored code, generated files, or test fixtures." },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    }
+  }
+}

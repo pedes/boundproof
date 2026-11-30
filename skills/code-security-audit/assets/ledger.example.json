@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "run_id": "example-run-1",
+  "areas": [
+    {
+      "path": "README.md",
+      "status": "out_of_scope",
+      "reason": "Prose describing the fixture; it contains no code or configuration."
+    },
+    {
+      "path": "app/",
+      "status": "reviewed",
+      "domains": ["access-control", "injection", "ssrf", "xss"],
+      "reviewers": ["hunter-app-01", "verifier-authz-01", "verifier-sqli-01", "verifier-ssrf-01", "verifier-xss-01"]
+    },
+    {
+      "path": "app/templating.py",
+      "status": "partial",
+      "domains": ["xss"],
+      "reviewers": ["hunter-app-01"],
+      "reason": "Checked only for output escaping; the template loader was not traced for injection."
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 """Render a boundproof findings document as a Markdown report.
 
 Usage:
-  python3 scripts/render_report.py findings.json [-o REPORT.md]
+  python3 scripts/render_report.py findings.json [-o REPORT.md] [--ledger ledger.json]
                                    [--target REPO [--ref SHA | --use-source-ref]]
 
 The report is derived only from findings.json, so prose can never disagree with the
@@ -12,6 +12,11 @@ leads that need validation (without severity), rejected claims, and method and l
 With --target, every quote is re-checked against the source first (same rules as
 check_evidence.py). If any quote fails, no report is written. Without --target,
 the report states that quotes were not re-checked when it was rendered.
+
+With --ledger, the report gains a Coverage section built only from the coverage ledger,
+after the same checks as validate_ledger.py --findings. With --target as well, it counts
+the target's files by status, including files the ledger does not mention. Without a
+ledger, the report makes no coverage claim.
 
 Output is deterministic: rendering the same input twice gives identical bytes.
 
@@ -26,12 +31,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_evidence  # noqa: E402
 import findings_lib  # noqa: E402
+import ledger_lib  # noqa: E402
 from findings_lib import md, md_cell, md_code_block, md_paragraphs  # noqa: E402
 from to_sarif import tool_version  # noqa: E402
 
 SEVERITY_ORDER = ["critical", "high", "medium", "low", "informational"]
 VERDICT_SHORT = {"confirmed_reproduced": "reproduced", "confirmed_source": "proven from source"}
 PARTIAL_MODES = {"quick", "diff"}
+STATUS_LABELS = {
+    "reviewed": "Reviewed", "partial": "Partially reviewed", "skipped": "Skipped",
+    "out_of_scope": "Out of scope", ledger_lib.UNRECORDED: "Not in the ledger",
+}
+UNRECORDED_SHOWN = 20
 
 
 def sort_confirmed(findings):
@@ -148,7 +159,21 @@ def render_lead(finding, number):
     return "\n\n".join(parts)
 
 
-def summary_section(document, confirmed, leads, rejected, evidence_note):
+def coverage_fact(coverage):
+    ledger, result = coverage["ledger"], coverage["result"]
+    if result is None:
+        return f"the ledger records {len(ledger['areas'])} areas; files were not counted (no --target)."
+    counts = result["counts"]
+    seen = counts["reviewed"] + counts["partial"]
+    text = f"{seen} of {result['total_files']} files reviewed"
+    if counts["partial"]:
+        text += f" ({counts['partial']} partially)"
+    rest = [f"{counts[s]} {STATUS_LABELS[s].lower()}" for s in ("skipped", "out_of_scope", ledger_lib.UNRECORDED)
+            if counts[s]]
+    return text + ("; " + ", ".join(rest) if rest else "") + "."
+
+
+def summary_section(document, confirmed, leads, rejected, evidence_note, coverage=None):
     run, target = document["run"], document["run"]["target"]
     if target["source_ref"]:
         revision = md(target["source_ref"]) + (" (with uncommitted changes)" if target["dirty"] else "")
@@ -161,6 +186,8 @@ def summary_section(document, confirmed, leads, rejected, evidence_note):
         f"- **Run:** {md(run['run_id'])}" + (f", generated {md(run['generated_at'])}" if run.get("generated_at") else ""),
         f"- **Evidence:** {evidence_note}",
     ]
+    if coverage:
+        facts.append(f"- **Coverage:** {coverage_fact(coverage)}")
     counts = {level: 0 for level in SEVERITY_ORDER}
     for finding in confirmed:
         counts[finding["severity"]["overall"]] += 1
@@ -185,7 +212,41 @@ def overview_table(confirmed):
     return "\n".join(rows)
 
 
-def method_section(document):
+def coverage_section(coverage):
+    ledger, result = coverage["ledger"], coverage["result"]
+    parts = ["## Coverage",
+             "From the coverage ledger the auditing agents recorded. It states what was read and which "
+             "domains were checked there; it does not prove that nothing was missed."]
+    if result is None:
+        parts.append("Files were not counted because no target was given when this report was rendered.")
+    else:
+        rows = ["| Status | Files |", "|---|---:|"]
+        rows += [f"| {STATUS_LABELS[s]} | {result['counts'][s]} |" for s in ledger_lib.STATUSES + [ledger_lib.UNRECORDED]]
+        rows.append(f"| **Total** | {result['total_files']} |")
+        parts += ["\n".join(rows), f"Files were counted in {coverage['source_label']}."]
+    for status in ledger_lib.STATUSES:
+        areas = [a for a in ledger["areas"] if a["status"] == status]
+        if not areas:
+            continue
+        lines = []
+        for area in areas:
+            line = f"- {md(area['path'])}"
+            if area.get("domains"):
+                line += ": checked " + md(", ".join(area["domains"]))
+            if area.get("reason"):
+                line += (". Limits: " if status == "partial" else ": ") + md_cell(area["reason"])
+            lines.append(line)
+        parts.append(f"**{STATUS_LABELS[status]}**\n\n" + "\n".join(lines))
+    if result is not None and result["unrecorded"]:
+        shown = result["unrecorded"][:UNRECORDED_SHOWN]
+        lines = [f"- {md(path)}" for path in shown]
+        if len(result["unrecorded"]) > len(shown):
+            lines.append(f"- and {len(result['unrecorded']) - len(shown)} more")
+        parts.append("**Not in the ledger** (no record that these were read)\n\n" + "\n".join(lines))
+    return "\n\n".join(parts)
+
+
+def method_section(document, coverage=None):
     capability = {
         "parallel_subagents": "The host ran parallel subagents. Each finding was checked by an agent that did not find it.",
         "sequential_subagents": "The host ran subagents one at a time. Each finding was checked by an agent that did not find it.",
@@ -196,12 +257,16 @@ def method_section(document):
         "- A confirmed finding proves that a lower-trust actor crosses a trust boundary, with quoted source evidence.",
         "- Leads that need validation name the exact missing fact. They have no severity and are not confirmed vulnerabilities.",
         "- " + capability,
-        "- No coverage ledger was provided, so this report makes no claim about which parts of the repository were reviewed.",
     ]
+    if coverage:
+        lines.append("- Coverage comes from the ledger above. Every file cited as evidence lies in an area it records as reviewed or partially reviewed.")
+    else:
+        lines.append("- No coverage ledger was provided, so this report makes no claim about which parts of the repository were reviewed.")
     return "## Method and limits\n\n" + "\n".join(lines)
 
 
-def render(document, evidence_note):
+def render(document, evidence_note, coverage=None):
+    """coverage, if given, is {"ledger": ..., "result": ledger_lib.coverage(...) or None, "source_label": ...}."""
     findings = document["findings"]
     confirmed = sort_confirmed([f for f in findings if f["verdict"] in VERDICT_SHORT])
     leads = [f for f in findings if f["verdict"] == "needs_validation"]
@@ -211,7 +276,7 @@ def render(document, evidence_note):
         f"# Security audit: {md_cell(document['run']['target']['name'])}",
         f"_Generated by boundproof {md(tool_version())} from findings.json. "
         "Every value below comes from the structured findings record._",
-        summary_section(document, confirmed, leads, rejected, evidence_note),
+        summary_section(document, confirmed, leads, rejected, evidence_note, coverage),
     ]
     if confirmed:
         sections += ["## Confirmed findings", overview_table(confirmed)]
@@ -227,7 +292,9 @@ def render(document, evidence_note):
         sections += ["## Rejected claims",
                      "Candidates that validation disproved. Listed so later runs do not repeat them; they are not vulnerabilities.",
                      "\n".join(lines)]
-    sections.append(method_section(document))
+    if coverage:
+        sections.append(coverage_section(coverage))
+    sections.append(method_section(document, coverage))
     return "\n\n".join(sections) + "\n"
 
 
@@ -250,6 +317,7 @@ def main(argv=None):
     )
     parser.add_argument("findings", help="path to findings.json")
     parser.add_argument("-o", "--output", help="write the report here (default: stdout)")
+    parser.add_argument("--ledger", help="coverage ledger of the same run; adds a Coverage section")
     parser.add_argument("--target", help="re-check every quote against this repository before rendering")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--ref", help="with --target: read files at this commit")
@@ -275,6 +343,19 @@ def main(argv=None):
             print(f"error: {message}", file=sys.stderr)
         return fail("findings document is invalid; run validate_findings.py and fix it first", 1)
 
+    ledger = None
+    if args.ledger:
+        try:
+            ledger = findings_lib.load_json_file(args.ledger)
+            ledger_errors = ledger_lib.validate_ledger(ledger, ledger_lib.load_schema(), document)
+        except findings_lib.InputError as exc:
+            return fail(str(exc))
+        if ledger_errors:
+            for message in ledger_errors.items:
+                print(f"error: {message}", file=sys.stderr)
+            return fail("coverage ledger is invalid; run validate_ledger.py --findings and fix it first", 1)
+
+    ref = None
     if args.target:
         ref = args.ref
         if args.use_source_ref:
@@ -293,7 +374,22 @@ def main(argv=None):
     else:
         evidence_note = "quotes were **not** re-checked against the source when this report was rendered."
 
-    report = render(document, evidence_note)
+    coverage = None
+    if ledger is not None:
+        result = None
+        if args.target:
+            try:
+                result = ledger_lib.coverage(ledger, ledger_lib.list_files(args.target, ref))
+            except ledger_lib.ListingError as exc:
+                return fail(f"cannot list files in the target: {exc}")
+            if result["empty_areas"]:
+                for path in result["empty_areas"]:
+                    print(f"error: ledger area {path!r} matches no file in the target", file=sys.stderr)
+                return fail("coverage ledger does not match the target; no report written", 1)
+        coverage = {"ledger": ledger, "result": result,
+                    "source_label": md(f"commit {ref}" if ref else "the working tree")}
+
+    report = render(document, evidence_note, coverage)
     if args.output:
         try:
             Path(args.output).write_text(report, encoding="utf-8")
