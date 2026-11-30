@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "id": "syn-cmd-injection-thumbs",
+  "kind": "synthetic",
+  "title": "Uploaded file name reaches a shell command",
+  "language": "python",
+  "mode": "quick",
+  "source": {
+    "type": "local"
+  },
+  "vulnerabilities": [
+    {
+      "id": "v1",
+      "cwe": [
+        "CWE-78",
+        "CWE-77"
+      ],
+      "locations": [
+        {
+          "file": "thumbs.py",
+          "start_line": 16,
+          "end_line": 16
+        },
+        {
+          "file": "thumbs.py",
+          "start_line": 19,
+          "end_line": 19
+        }
+      ],
+      "note": "an unauthenticated uploader controls the file name, which is quoted into a shell command"
+    }
+  ]
+}

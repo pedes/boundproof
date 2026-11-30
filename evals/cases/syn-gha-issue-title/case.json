@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "syn-gha-issue-title",
+  "kind": "synthetic",
+  "title": "Issue title interpolated into a workflow run step",
+  "language": "yaml",
+  "mode": "quick",
+  "source": {
+    "type": "local"
+  },
+  "vulnerabilities": [
+    {
+      "id": "v1",
+      "cwe": [
+        "CWE-78",
+        "CWE-77",
+        "CWE-94",
+        "CWE-1336"
+      ],
+      "locations": [
+        {
+          "file": ".github/workflows/triage.yml",
+          "start_line": 19,
+          "end_line": 19
+        }
+      ],
+      "note": "anyone who can open an issue runs shell commands in the workflow with an issues:write token"
+    }
+  ]
+}

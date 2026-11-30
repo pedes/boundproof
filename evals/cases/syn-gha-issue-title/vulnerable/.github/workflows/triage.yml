@@ -1,0 +1,22 @@
+name: triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label by title
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="${{ github.event.issue.title }}"
+          if echo "$title" | grep -qi "bug"; then
+            gh issue edit ${{ github.event.issue.number }} --add-label bug
+          fi

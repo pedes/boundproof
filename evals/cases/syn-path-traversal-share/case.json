@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "syn-path-traversal-share",
+  "kind": "synthetic",
+  "title": "Download path built from a query parameter",
+  "language": "python",
+  "mode": "quick",
+  "source": {
+    "type": "local"
+  },
+  "vulnerabilities": [
+    {
+      "id": "v1",
+      "cwe": [
+        "CWE-22",
+        "CWE-23",
+        "CWE-36",
+        "CWE-73"
+      ],
+      "locations": [
+        {
+          "file": "share/files.py",
+          "start_line": 14,
+          "end_line": 18
+        }
+      ],
+      "note": "name may contain ../ or be absolute; any signed-in user reads arbitrary server files"
+    }
+  ]
+}

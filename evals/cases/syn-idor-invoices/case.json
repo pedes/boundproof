@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "syn-idor-invoices",
+  "kind": "synthetic",
+  "title": "Invoice lookup by ID without an account check",
+  "language": "javascript",
+  "mode": "quick",
+  "source": {
+    "type": "local"
+  },
+  "vulnerabilities": [
+    {
+      "id": "v1",
+      "cwe": [
+        "CWE-639",
+        "CWE-862",
+        "CWE-285",
+        "CWE-284"
+      ],
+      "locations": [
+        {
+          "file": "src/routes/invoices.js",
+          "start_line": 12,
+          "end_line": 15
+        }
+      ],
+      "note": "any authenticated user of any account can read any invoice by ID"
+    }
+  ]
+}
