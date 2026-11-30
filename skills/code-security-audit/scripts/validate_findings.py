@@ -2,12 +2,16 @@
 """Validate a boundproof findings document against the schema and semantic rules.
 
 Usage:
-  python3 scripts/validate_findings.py findings.json [--json]
+  python3 scripts/validate_findings.py findings.json [--candidates] [--json]
 
 Checks structure (assets/findings.schema.json) plus rules a schema cannot express:
 sorted unique fingerprints, trace ordering, safe repository-relative paths, line ranges,
 severity no higher than demonstrated impact, verification independence, and text hygiene.
 It does not open the audited repository; use check_evidence.py for that.
+
+--candidates checks a hunter's candidate file instead of final findings: every record must
+say verification.independence "self", and confirmed records may not yet have an independent
+verifier. Final findings.json is always checked without it.
 
 Exit codes: 0 = valid, 1 = validation errors, 2 = usage or input error.
 """
@@ -27,6 +31,8 @@ def main(argv=None):
         epilog="Exit codes: 0 valid, 1 validation errors, 2 usage or input error.",
     )
     parser.add_argument("findings", help="path to findings.json")
+    parser.add_argument("--candidates", action="store_true",
+                        help="check a hunter's candidate file: records are self-verified and not yet independently checked")
     parser.add_argument("--json", action="store_true", help="print a machine-readable result on stdout")
     args = parser.parse_args(argv)
 
@@ -40,7 +46,7 @@ def main(argv=None):
             print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    errors = findings_lib.validate_document(document, schema)
+    errors = findings_lib.validate_document(document, schema, args.candidates)
     count = len(document.get("findings", [])) if isinstance(document, dict) and isinstance(document.get("findings"), list) else 0
 
     if args.json:

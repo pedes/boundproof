@@ -51,6 +51,27 @@ class ValidateSkillTests(unittest.TestCase):
             result = run(tmp)
         self.assertIn("does not exist", result.stderr)
 
+    def test_reference_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            make_skill(tmp, "a-skill", "name: a-skill\ndescription: Does a thing.")
+            skill = Path(tmp) / "skills" / "a-skill"
+            (skill / "scripts").mkdir()
+            (skill / "scripts" / "tool.py").write_text(
+                "import argparse\nargparse.ArgumentParser().add_argument('--known')\n"
+                "p = argparse.ArgumentParser(); p.add_argument('--known'); p.parse_args()\n", encoding="utf-8")
+            (skill / "references").mkdir()
+            (skill / "references" / "guide.md").write_text(
+                "Run `python3 scripts/tool.py --known --unknown`.\n"
+                "Then `python3 scripts/missing.py`.\n"
+                "See [other](other.md) and [skill](../SKILL.md).\n", encoding="utf-8")
+            result = run(tmp)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("scripts/tool.py has no option --unknown", result.stderr)
+        self.assertNotIn("--known", result.stderr)
+        self.assertIn("scripts/missing.py does not exist", result.stderr)
+        self.assertIn("link target 'other.md' does not exist", result.stderr)
+        self.assertNotIn("SKILL.md' does not exist", result.stderr)
+
     def test_no_skills_is_usage_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = run(tmp)

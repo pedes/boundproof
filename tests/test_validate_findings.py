@@ -197,6 +197,35 @@ class LoaderTests(unittest.TestCase):
                 findings_lib.load_json_file(big)
 
 
+def candidates():
+    """The example as a hunter would hand it over: every record self-verified by the hunter."""
+    doc = example()
+    for finding in doc["findings"]:
+        finding["verification"] = {"independence": "self", "verifiers": ["hunter-app-01"]}
+    return doc
+
+
+class CandidateTests(unittest.TestCase):
+    def test_self_verified_confirmed_allowed_in_candidates(self):
+        self.assertEqual(findings_lib.validate_document(candidates(), findings_lib.load_schema(), True).items, [])
+
+    def test_same_file_fails_as_final_findings(self):
+        self.assertTrue(any("need an independent verifier" in e for e in errors_for(candidates())))
+
+    def test_candidates_cannot_claim_independence(self):
+        errors = findings_lib.validate_document(example(), findings_lib.load_schema(), True).items
+        self.assertTrue(any("use self" in e for e in errors))
+
+    def test_cli_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "candidates.json"
+            path.write_text(json.dumps(candidates()), encoding="utf-8")
+            self.assertEqual(run_script("validate_findings.py", path, "--candidates").returncode, 0)
+            self.assertEqual(run_script("validate_findings.py", path).returncode, 1)
+            self.assertEqual(run_script("check_evidence.py", path, "--candidates", "--target",
+                                        findings_lib.SKILL_DIR.parent.parent / "tests" / "fixtures" / "target").returncode, 0)
+
+
 class CliTests(unittest.TestCase):
     def test_valid_exit_zero(self):
         result = run_script("validate_findings.py", EXAMPLE)

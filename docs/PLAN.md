@@ -42,16 +42,19 @@ Living plan. Last updated 2026-11-30.
 skills/code-security-audit/
   SKILL.md                        modes, rules, gotchas, when to load each file
   references/
+    audit-core.md                 roles, safety rules, candidate gate, hunter/verifier prompts, severity, domains (done)
     workflow-quick.md  workflow-diff.md  workflow-threat-model.md
-    workflow-full-audit.md  workflow-fix-verify.md
+    workflow-full-audit.md  workflow-fix-verify.md                                  (done)
+    findings-format.md  coverage-ledger.md                                          (done)
     domain-*.md                   ported Cloudflare domains + agent-config (AST10) + pipeline (DevSecOps)
-    frameworks.md  verdicts-and-severity.md
+    frameworks.md
   assets/
     findings.schema.json  ledger.schema.json  framework-map.json  report-template.md
   scripts/                        Python 3.9+ stdlib; --help, JSON on stdout, distinct exit codes
+    init_run.py         records the revision with filter-free git, creates the output dir, diff scope (done)
     findings_lib.py     shared loader, schema interpreter, semantic rules (done)
     ledger_lib.py       ledger rules, findings cross-check, safe file listing, coverage counts (done)
-    validate_findings.py  findings validation (done)
+    validate_findings.py  findings validation; --candidates for hunter files (done)
     check_evidence.py   verifies quotes exist at file:line in the worktree or at a commit (done)
     validate_ledger.py  coverage-ledger validation, cross-checked against findings and the target (done)
     state.py            run state, resume, budget accounting
@@ -82,12 +85,12 @@ skills/code-security-audit/
 
 ## Milestones
 
-1. **Skeleton and CI**: layout and `tools/validate_skill.py` (done); CI workflow with SHA-pinned actions (done); description linting and an AST10 self-scan (to do).
+1. **Skeleton and CI**: layout and `tools/validate_skill.py`, including drift checks on links, script names, and flags in every skill file (done); CI workflow with SHA-pinned actions (done); description linting and an AST10 self-scan (to do).
 2. **Contracts**: findings schema 1.0 with CWE, OWASP tags, quoted evidence, four verdicts, and verification independence; `validate_findings.py`; `check_evidence.py`; 58 unit tests (done). Coverage-ledger schema 1.0, `validate_ledger.py`, and a Coverage section in the report (done; 137 tests in total).
-3. **Scripts**: `to_sarif.py` and `render_report.py` (done); `state.py`, `seed_scanners.py`, `sandbox.py` (to do).
+3. **Scripts**: `to_sarif.py`, `render_report.py`, and `init_run.py` (done); `state.py`, `seed_scanners.py`, `sandbox.py` (to do). Until `sandbox.py` exists, the workflows allow `confirmed_reproduced` only where the host already provides a compliant sandbox.
 4. **Knowledge**: port the Cloudflare domains (MIT, with attribution), add the agent-config and pipeline domains, `frameworks.md`, `framework-map.json`.
 5. **Evals**: see [evals/README.md](../evals/README.md). Public scoreboard against cloudflare/security-audit-skill.
-6. **Modes**: diff review (with a GitHub Action), threat model, fix verification.
+6. **Modes**: all five workflows written, with the shared audit core (done; 149 tests). Still to do: a GitHub Action for diff review, and a `fixed` verdict, because fix verification currently records a fixed finding as `rejected` with the reason "Fixed at ...".
 7. **Launch**: README with demo, benchmark badges, comparison table; skills.sh, plugin marketplace, awesome lists; write-up post.
 
 ## Traction plan

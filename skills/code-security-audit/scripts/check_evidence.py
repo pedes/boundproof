@@ -2,7 +2,8 @@
 """Verify that every quoted trace and evidence location matches the audited source.
 
 Usage:
-  python3 scripts/check_evidence.py findings.json --target /path/to/repo [--ref SHA | --use-source-ref] [--json]
+  python3 scripts/check_evidence.py findings.json --target /path/to/repo [--ref SHA | --use-source-ref]
+                                    [--candidates] [--json]
 
 For each trace step and evidence item, the script reads the cited file and confirms
 that `quote` appears, byte for byte (after normalizing CRLF line endings), within
@@ -48,6 +49,7 @@ def git_command(target, *args):
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_TERMINAL_PROMPT": "0",
+        "GIT_OPTIONAL_LOCKS": "0",
         "HOME": os.devnull,
     }
     command = [
@@ -55,6 +57,8 @@ def git_command(target, *args):
         "-c", "core.fsmonitor=false",
         "-c", f"core.hooksPath={os.devnull}",
         "-c", "protocol.allow=never",
+        "-c", "diff.external=",
+        "-c", "core.attributesFile=" + os.devnull,
         "-C", str(target),
         *args,
     ]
@@ -184,6 +188,8 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--ref", help="read files at this commit hash instead of the working tree")
     source.add_argument("--use-source-ref", action="store_true", help="read files at run.target.source_ref")
+    parser.add_argument("--candidates", action="store_true",
+                        help="check a hunter's candidate file: records are self-verified and not yet independently checked")
     parser.add_argument("--json", action="store_true", help="print a machine-readable result on stdout")
     args = parser.parse_args(argv)
 
@@ -202,7 +208,7 @@ def main(argv=None):
     except findings_lib.InputError as exc:
         return fail_input(str(exc))
 
-    errors = findings_lib.validate_document(document, schema)
+    errors = findings_lib.validate_document(document, schema, args.candidates)
     if errors:
         if args.json:
             print(json.dumps({"ok": False, "findings_valid": False, "errors": errors.items}, indent=2))

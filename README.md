@@ -2,7 +2,7 @@
 
 **Security audits that prove it.** An agent-neutral skill that turns any coding agent into an evidence-first security auditor for code repositories.
 
-> **Status: pre-alpha scaffold.** Nothing here is ready for real audits yet. See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
+> **Status: alpha.** The five audit modes and their checks work end to end, but they have not been benchmarked yet. Do not rely on a clean result. See [docs/PLAN.md](docs/PLAN.md) for the roadmap.
 
 ## What it will do
 

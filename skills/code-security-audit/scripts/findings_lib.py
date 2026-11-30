@@ -5,7 +5,7 @@ Standard library only (Python 3.9+). Provides:
 - a small JSON Schema interpreter for exactly the keywords findings.schema.json uses;
 - semantic checks that a schema cannot express (ordering, severity caps, safe paths, text hygiene).
 
-Imported by validate_findings.py and check_evidence.py; not meant to be run directly.
+Imported by the scripts in this directory; not meant to be run directly.
 """
 
 import json
@@ -391,7 +391,9 @@ def _check_trace_order(trace, location, errors):
             errors.add(child(location, index), "middle trace steps must be propagation or control")
 
 
-def check_semantics(document, errors):
+def check_semantics(document, errors, candidates=False):
+    """candidates=True checks a hunter's unverified candidate file: every record must be `self`-verified,
+    and the rule that confirmed records need an independent verifier is not applied yet."""
     _walk_text(document, "$", None, errors)
     if not isinstance(document, dict):
         return
@@ -445,17 +447,20 @@ def check_semantics(document, errors):
             if capability == "single_agent" and independence == "independent":
                 errors.add(child(child(location, "verification"), "independence"),
                            "a single_agent run cannot claim independent verification")
-            if (capability in ("parallel_subagents", "sequential_subagents")
+            if candidates and independence != "self":
+                errors.add(child(child(location, "verification"), "independence"),
+                           "a candidate has not been verified by anyone else yet; use self")
+            if (not candidates and capability in ("parallel_subagents", "sequential_subagents")
                     and finding.get("verdict") in CONFIRMED_VERDICTS and independence == "self"):
                 errors.add(child(child(location, "verification"), "independence"),
                            "confirmed records need an independent verifier when the host supports subagents")
 
 
-def validate_document(document, schema):
+def validate_document(document, schema, candidates=False):
     """Return an Errors object with schema and semantic problems."""
     errors = Errors()
     validate_schema(document, schema, schema, "$", errors)
-    check_semantics(document, errors)
+    check_semantics(document, errors, candidates)
     return errors
 
 

@@ -5,11 +5,16 @@ Standard library only. Supports the frontmatter subset this repository uses:
 single-line `key: value` pairs plus a one-level `metadata:` map of strings.
 Anything else is rejected so that every agent's YAML parser reads it the same way.
 
+It also checks every Markdown file in the skill for drift: relative links must resolve,
+every scripts/<name>.py mentioned must exist, and every --flag written on the same line
+as a script must appear in that script's --help.
+
 Exit codes: 0 = valid, 1 = validation errors, 2 = usage error.
 """
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,6 +25,8 @@ RESERVED_WORDS = ("anthropic", "claude")
 LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 MAX_BODY_LINES = 500
 MAX_BODY_TOKENS_ESTIMATE = 5000  # rough heuristic: 4 characters per token
+SCRIPT_RE = re.compile(r"scripts/([A-Za-z0-9_]+\.py)")
+FLAG_RE = re.compile(r"(?<![\w-])(--[a-z][a-z0-9-]*)")
 
 
 def unquote(value):
@@ -119,6 +126,48 @@ def validate_skill(skill_md):
     return errors, warnings
 
 
+def script_flags(script, cache):
+    if script not in cache:
+        result = subprocess.run([sys.executable, "-I", str(script), "--help"],
+                                capture_output=True, text=True, timeout=30, check=False)
+        cache[script] = set(FLAG_RE.findall(result.stdout)) if result.returncode == 0 else None
+    return cache[script]
+
+
+def check_references(skill_dir):
+    """Check links, script names, and script flags in every Markdown file of the skill."""
+    errors, cache = [], {}
+    for doc in sorted(skill_dir.rglob("*.md")):
+        relative = doc.relative_to(skill_dir).as_posix()
+        for number, line in enumerate(doc.read_text(encoding="utf-8").split("\n"), start=1):
+            if doc.name != "SKILL.md":  # SKILL.md links are checked by validate_skill
+                for target in LINK_RE.findall(line):
+                    if "://" in target or target.startswith(("#", "mailto:")):
+                        continue
+                    path = target.split("#", 1)[0]
+                    if path and not (doc.parent / path).is_file():
+                        errors.append(f"{relative}:{number}: link target '{target}' does not exist")
+            for name in SCRIPT_RE.findall(line):
+                script = skill_dir / "scripts" / name
+                if not script.is_file():
+                    errors.append(f"{relative}:{number}: scripts/{name} does not exist")
+                    continue
+                if name.startswith("_") or name.endswith("_lib.py"):
+                    continue
+                flags = script_flags(script, cache)
+                if flags is None:
+                    errors.append(f"{relative}:{number}: scripts/{name} --help failed")
+                    continue
+                segment = line.split(f"scripts/{name}", 1)[1]
+                for other in SCRIPT_RE.finditer(segment):  # stop at the next script on the same line
+                    segment = segment[:other.start()]
+                    break
+                for flag in FLAG_RE.findall(segment):
+                    if flag not in flags:
+                        errors.append(f"{relative}:{number}: scripts/{name} has no option {flag}")
+    return errors
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("root", nargs="?", default=".", help="repository root (default: current directory)")
@@ -132,6 +181,7 @@ def main(argv=None):
     failed = False
     for skill_md in skills:
         errors, warnings = validate_skill(skill_md)
+        errors += check_references(skill_md.parent)
         for message in warnings:
             print(f"warning: {skill_md}: {message}", file=sys.stderr)
         for message in errors:

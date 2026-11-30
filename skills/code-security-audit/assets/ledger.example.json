@@ -11,7 +11,7 @@
       "path": "app/",
       "status": "reviewed",
       "domains": ["access-control", "injection", "ssrf", "xss"],
-      "reviewers": ["hunter-app-01", "verifier-authz-01", "verifier-sqli-01", "verifier-ssrf-01", "verifier-xss-01"]
+      "reviewers": ["hunter-app-01", "verifier-idor-01", "verifier-sqli-01", "verifier-ssrf-01", "verifier-xss-01"]
     },
     {
       "path": "app/templating.py",
